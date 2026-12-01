@@ -40,3 +40,18 @@ export function formatPrecise(seconds: number | null | undefined): string {
   const rest = (tenths % 600) / 10
   return `${minutes}:${rest.toFixed(1).padStart(4, '0')}`
 }
+
+interface Displayable {
+  title: string
+  artist: string | null
+  spotify: { title: string; artists: string } | null
+}
+
+// Spotify's title/artist win over the file's own tags when a track is linked.
+export function displayTitle(song: Displayable): string {
+  return song.spotify?.title ?? song.title
+}
+
+export function displayArtist(song: Displayable): string | null {
+  return song.spotify?.artists ?? song.artist
+}

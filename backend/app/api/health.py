@@ -37,6 +37,8 @@ def health() -> dict:
         "job_backend": settings.job_backend,
         "separator": settings.demucs_model,
         "max_duration_sec": settings.max_duration_sec,
+        # The UI hides the Spotify link box until keys are in .env.
+        "spotify_configured": bool(settings.spotify_client_id and settings.spotify_client_secret),
     }
     # With Celery the GPU lives in the worker, so the API process can't speak for it.
     if settings.job_backend != "celery":

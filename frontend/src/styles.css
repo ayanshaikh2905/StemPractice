@@ -859,3 +859,153 @@ button:disabled {
 .trainer-panel .hint {
   margin: 12px 0 0;
 }
+
+/* Phase 4: Spotify metadata */
+
+.warning {
+  color: var(--warning);
+  margin: 4px 0 0;
+}
+
+.spotify-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.spotify-input input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  width: 100%;
+}
+
+.spotify-input input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.spotify-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.spotify-card img,
+.spotify-card .cover-placeholder {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.spotify-card.compact img,
+.spotify-card.compact .cover-placeholder {
+  width: 48px;
+  height: 48px;
+}
+
+.spotify-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.spotify-text strong,
+.spotify-text span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cover-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: 1.4rem;
+}
+
+.song-header.with-art {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.song-header .cover {
+  width: 112px;
+  height: 112px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.song-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.song-header-text p {
+  margin: 0;
+}
+
+.song-header-text .row {
+  margin-top: 6px;
+}
+
+.link-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  max-width: 460px;
+}
+
+@media (max-width: 560px) {
+  .song-header .cover {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+.song-item {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+  font-size: 0.9rem;
+}
+
+.song-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

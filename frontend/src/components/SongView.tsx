@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, getSong } from '../api/client'
 import type { Song } from '../api/types'
 import { useJob } from '../hooks/useJob'
-import { formatTime } from '../utils/format'
 import { JobProgress } from './JobProgress'
 import { Player } from './Player'
+import { SongHeader } from './SongHeader'
 
 interface Props {
   songId: string
@@ -53,15 +53,14 @@ export function SongView({ songId, onStatusChange }: Props) {
 
   return (
     <article className="song-view">
-      <header className="song-header">
-        <div>
-          <h2>{song.title}</h2>
-          <p className="muted">
-            {song.artist ? `${song.artist} · ` : ''}
-            {formatTime(song.duration_sec)} · {song.original_filename}
-          </p>
-        </div>
-      </header>
+      <SongHeader
+        song={song}
+        onSongChange={(next) => {
+          setSong(next)
+          // The sidebar shows the Spotify title and cover too.
+          onStatusChange()
+        }}
+      />
       {song.status === 'ready' && <Player song={song} />}
       {song.status !== 'ready' && job && <JobProgress job={job} />}
       {song.status !== 'ready' && !job && <p className="muted">No processing job found. Upload the file again.</p>}

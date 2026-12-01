@@ -7,8 +7,9 @@ follows the song's real beat, even when the band speeds up or slows down. Slow t
 down without changing its pitch, loop a hard section, and let the speed trainer bring it
 back up to tempo one step at a time.
 
-> Audio always comes from a file you upload (MP3, WAV, FLAC, M4A). Spotify links are
-> used for metadata only (phase 4). Nothing is ever downloaded from a streaming service.
+> Audio always comes from a file you upload (MP3, WAV, FLAC, M4A). A Spotify link only
+> adds the title, artist, album art and length. Spotify audio is DRM-protected and is never
+> downloaded or processed, and nothing is ever taken from any streaming service.
 
 ## Status
 
@@ -17,8 +18,8 @@ back up to tempo one step at a time.
 | 1 | Upload → ffmpeg → Demucs 6-stem separation → synced playback with mixer | **Done** |
 | 2 | Beat tracking, metronome locked to the beat, count-in, metronome-only mode | **Done** |
 | 3 | Time-stretch speed control, pitch shift, A-B loop, speed trainer, waveform | **Done** |
-| 4 | Spotify link metadata | Next |
-| 5 | SAM Audio "any instrument" text-prompt mode | |
+| 4 | Spotify link metadata (title, artist, album art, length) | **Done** |
+| 5 | SAM Audio "any instrument" text-prompt mode | Next |
 | 6 | Key/chords, saved practice sessions, polish | |
 
 ## Architecture
@@ -99,10 +100,11 @@ StemPractice/
 │   │   ├── schemas.py        API response models
 │   │   ├── errors.py         error codes + user-facing messages
 │   │   ├── cli.py            `check`, `download-models`
-│   │   ├── api/              songs.py, jobs.py, health.py
+│   │   ├── api/              songs.py, jobs.py, spotify.py, health.py
 │   │   ├── services/
 │   │   │   ├── audio_io.py   ffprobe / ffmpeg convert / encode
 │   │   │   ├── storage.py    file layout, hashing
+│   │   │   ├── spotify.py    Client Credentials flow, track metadata (no audio)
 │   │   │   ├── pipeline.py   the jobs: process (full) and analyze (beats only)
 │   │   │   ├── separation/   Separator interface, chunking, Demucs
 │   │   │   └── analysis/     BeatTracker interface, beat_this, librosa fallback
@@ -131,15 +133,45 @@ StemPractice/
 | GET | `/api/jobs/{id}` | 1 | `status`, `step` (converting / separating / analyzing / done), `progress` 0–1, `error_code`, `error_message` |
 | GET | `/api/songs/{id}/analysis` | 2 | BPM, time signature, every beat and downbeat time (`404 analysis_missing` if none) |
 | POST | `/api/songs/{id}/analysis` | 2 | (Re)run beat tracking only, e.g. for songs uploaded before Phase 2 |
-| GET | `/api/spotify/track?url=` | 4 | Preview metadata for a Spotify link |
-| PUT | `/api/songs/{id}/spotify` | 4 | Attach Spotify metadata to a song |
+| GET | `/api/spotify/track?url=` | 4 | Preview a Spotify track link: title, artists, album, cover, length |
+| POST | `/api/songs` + `spotify_url` | 4 | Optional form field on upload. If the link fails, the upload still works and `warnings` explains |
+| PUT | `/api/songs/{id}/spotify` | 4 | `{"url": "..."}` links (or replaces) a track's metadata for this song |
+| DELETE | `/api/songs/{id}/spotify` | 4 | Remove the link |
 | POST | `/api/songs/{id}/separations` | 5 | `{"prompt": "violin"}` → SAM Audio job (target + rest) |
 | GET/PUT | `/api/songs/{id}/practice` | 6 | Saved speed, loop points, mixer state |
 
 Errors always look like `{"error": {"code": "...", "message": "..."}}`. Codes:
 `unsupported_file`, `file_too_long`, `file_too_large`, `gpu_out_of_memory`,
 `model_not_downloaded`, `ffmpeg_missing`, `not_found`, `conflict`, `interrupted`,
-`analysis_missing`, `beat_tracking_failed`.
+`analysis_missing`, `beat_tracking_failed`, `invalid_spotify_link`, `spotify_not_configured`,
+`spotify_track_not_found`, `spotify_unavailable`.
+
+## Spotify links (optional)
+
+Paste a Spotify track link next to the upload box, and the song shows Spotify's title,
+artist, album art and year. The library uses the cover and title too. Links work in
+these forms: `https://open.spotify.com/track/…` (with or without `?si=…`, `intl-xx/`),
+`spotify:track:…`, or the bare track id. Album and playlist links get a clear "use the song
+link" message. You can also link, change or remove a track later from the song page. If
+Spotify's track length differs from your file by more than 5 s, the page says it may be a
+different version.
+
+Setup (about 2 minutes):
+
+1. Go to https://developer.spotify.com/dashboard and log in.
+2. **Create app**: any name and description, redirect URI `http://127.0.0.1:8000/callback`
+   (required by the form, but unused), and tick **Web API**.
+3. Open the app's **Settings** and copy the **Client ID** and **Client secret**.
+4. Put them in `.env`:
+   ```
+   SPOTIFY_CLIENT_ID=...
+   SPOTIFY_CLIENT_SECRET=...
+   ```
+5. Restart the backend (`docker compose up -d` recreates the API container with the new
+   `.env`). The Spotify box appears once `/api/health` reports `"spotify_configured": true`.
+
+The Client Credentials flow needs no Spotify login from anyone. Requests go from the
+backend, so the secret never reaches the browser.
 
 ## Practice tools
 
@@ -277,6 +309,8 @@ Measured with htdemucs_6s, `shifts=1`:
 | `gpu_out_of_memory` | Close other GPU apps, set `DEMUCS_SEGMENT_SEC=4`, or `DEVICE=cpu` |
 | `/api/health` shows `"cuda": false` | CPU-only torch got installed: `pip install --force-reinstall torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124` |
 | Crackles or dropouts while playing | The stretcher needs CPU on the audio thread. Close heavy tabs and apps; on a laptop, plug in power |
+| "Spotify rejected the client id/secret" | Re-copy both values from the dashboard into `.env` (no quotes or spaces), then restart the API |
+| No Spotify box next to upload | Keys missing in `.env`, or the API wasn't restarted after adding them |
 | Metronome clicks early/late | Use the offset nudge in the metronome panel (output latency differs per device) |
 | "beat could not be found" | Songs with no steady beat (ambient, rubato) can fail. The stems still work. Retry from the song page |
 | Stems won't load in Safari | Set `STEM_FORMAT=mp3` and re-process (Ogg Opus support varies in Safari) |

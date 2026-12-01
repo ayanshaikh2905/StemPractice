@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -10,17 +10,52 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.errors import AnalysisMissingError, ConflictError, NotFoundError, UnsupportedFileError
-from app.models import Job, JobKind, JobStatus, Song, SongStatus, Stem
-from app.schemas import AnalysisOut, JobOut, SongOut, SongSummary, UploadOut, analysis_out, song_out, song_summary
-from app.services import audio_io, storage
+from app.errors import AnalysisMissingError, AppError, ConflictError, NotFoundError, UnsupportedFileError
+from app.models import Job, JobKind, JobStatus, Song, SongStatus, SpotifyLink, Stem
+from app.schemas import (
+    AnalysisOut,
+    JobOut,
+    SongOut,
+    SongSummary,
+    SpotifyLinkIn,
+    UploadOut,
+    analysis_out,
+    song_out,
+    song_summary,
+)
+from app.services import audio_io, spotify, storage
 from app.worker.runner import enqueue_job
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 
 @router.post("", response_model=UploadOut, status_code=202)
-def upload_song(response: Response, file: UploadFile = File(...), db: Session = Depends(get_db)) -> UploadOut:
+def upload_song(
+    response: Response,
+    file: UploadFile = File(...),
+    spotify_url: str | None = Form(None),
+    db: Session = Depends(get_db),
+) -> UploadOut:
+    """Upload audio. An optional Spotify link adds title/artist/album art (metadata only)."""
+    metadata = None
+    warnings: list[str] = []
+    if spotify_url and spotify_url.strip():
+        # A bad or unreachable link must never cost the user their upload.
+        try:
+            metadata = spotify.lookup_track(spotify_url)
+        except AppError as exc:
+            warnings.append(f"Spotify link not added: {exc.message}")
+
+    result = _store_upload(response, file, db)
+    if metadata is not None:
+        _attach_spotify(db, result.song.id, metadata)
+        db.expire_all()
+        result.song = song_out(db.get(Song, result.song.id))
+    result.warnings = warnings
+    return result
+
+
+def _store_upload(response: Response, file: UploadFile, db: Session) -> UploadOut:
     settings = get_settings()
     filename = file.filename or "upload"
     ext = Path(filename).suffix.lower()
@@ -168,6 +203,41 @@ def start_analysis(song_id: str, db: Session = Depends(get_db)) -> JobOut:
     enqueue_job(job_id)
     db.expire_all()
     return JobOut.model_validate(db.get(Job, job_id))
+
+
+@router.put("/{song_id}/spotify", response_model=SongOut)
+def link_spotify(song_id: str, body: SpotifyLinkIn, db: Session = Depends(get_db)) -> SongOut:
+    """Show a Spotify track's metadata with this song's uploaded audio."""
+    _get_song(db, song_id)
+    metadata = spotify.lookup_track(body.url)
+    _attach_spotify(db, song_id, metadata)
+    db.expire_all()
+    return song_out(db.get(Song, song_id))
+
+
+@router.delete("/{song_id}/spotify", status_code=204)
+def unlink_spotify(song_id: str, db: Session = Depends(get_db)) -> Response:
+    song = _get_song(db, song_id)
+    if song.spotify is not None:
+        db.delete(song.spotify)
+        db.commit()
+    return Response(status_code=204)
+
+
+def _attach_spotify(db: Session, song_id: str, metadata: spotify.TrackMetadata) -> None:
+    link = db.get(SpotifyLink, song_id)
+    if link is None:
+        link = SpotifyLink(song_id=song_id)
+        db.add(link)
+    link.spotify_id = metadata.spotify_id
+    link.title = metadata.title
+    link.artists = metadata.artists
+    link.album = metadata.album
+    link.image_url = metadata.image_url
+    link.duration_ms = metadata.duration_ms
+    link.release_year = metadata.release_year
+    link.url = metadata.url
+    db.commit()
 
 
 def _get_song(db: Session, song_id: str) -> Song:

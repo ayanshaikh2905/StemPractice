@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import health, jobs, songs
+from app.api import health, jobs, songs, spotify
 from app.config import PROJECT_DIR, get_settings
 from app.db import init_db
 from app.errors import AppError
@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(songs.router)
     app.include_router(jobs.router)
+    app.include_router(spotify.router)
 
     # Serve a production frontend build if there is one, so one process can run everything.
     dist = PROJECT_DIR / "frontend" / "dist"

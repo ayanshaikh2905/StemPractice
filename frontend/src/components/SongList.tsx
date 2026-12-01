@@ -1,5 +1,5 @@
 import type { SongSummary } from '../api/types'
-import { formatTime } from '../utils/format'
+import { displayArtist, displayTitle, formatTime } from '../utils/format'
 
 interface Props {
   songs: SongSummary[]
@@ -24,19 +24,28 @@ export function SongList({ songs, selectedId, onSelect, onDelete }: Props) {
       {songs.map((song) => (
         <li key={song.id} className={song.id === selectedId ? 'selected' : ''}>
           <button className="song-item" onClick={() => onSelect(song.id)}>
-            <span className="song-title">{song.title}</span>
-            <span className="song-meta">
-              {song.artist ? `${song.artist} · ` : ''}
-              {formatTime(song.duration_sec)}
-              {STATUS_LABEL[song.status] && <span className={`badge ${song.status}`}>{STATUS_LABEL[song.status]}</span>}
+            {song.spotify?.image_url ? (
+              <img className="thumb" src={song.spotify.image_url} alt="" loading="lazy" />
+            ) : (
+              <span className="thumb cover-placeholder" aria-hidden="true">
+                ♪
+              </span>
+            )}
+            <span className="song-text">
+              <span className="song-title">{displayTitle(song)}</span>
+              <span className="song-meta">
+                {displayArtist(song) ? `${displayArtist(song)} · ` : ''}
+                {formatTime(song.duration_sec)}
+                {STATUS_LABEL[song.status] && <span className={`badge ${song.status}`}>{STATUS_LABEL[song.status]}</span>}
+              </span>
             </span>
           </button>
           <button
             className="icon-button"
             title="Delete song"
-            aria-label={`Delete ${song.title}`}
+            aria-label={`Delete ${displayTitle(song)}`}
             onClick={() => {
-              if (window.confirm(`Delete "${song.title}" and its stems?`)) {
+              if (window.confirm(`Delete "${displayTitle(song)}" and its stems?`)) {
                 onDelete(song.id)
               }
             }}
