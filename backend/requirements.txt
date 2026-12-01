@@ -1,0 +1,11 @@
+# API + shared code. Light: no PyTorch here.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+sqlalchemy>=2.0,<3
+pydantic>=2.7,<3
+pydantic-settings>=2.3,<3
+psycopg[binary]>=3.2,<4
+celery[redis]>=5.4,<6
+numpy>=1.26
+soundfile>=0.12

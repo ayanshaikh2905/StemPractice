@@ -1,0 +1,96 @@
+"""SQLAlchemy models."""
+
+import enum
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def _uuid() -> str:
+    return uuid.uuid4().hex
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class SongStatus(str, enum.Enum):
+    pending = "pending"
+    processing = "processing"
+    ready = "ready"
+    failed = "failed"
+
+
+class JobStatus(str, enum.Enum):
+    queued = "queued"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+
+
+class JobStep(str, enum.Enum):
+    queued = "queued"
+    converting = "converting"
+    separating = "separating"
+    analyzing = "analyzing"
+    done = "done"
+
+
+class Song(Base):
+    __tablename__ = "songs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    # SHA-256 of the uploaded bytes: the cache key so a song is never processed twice.
+    file_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    original_filename: Mapped[str] = mapped_column(String(512))
+    source_ext: Mapped[str] = mapped_column(String(8))
+    title: Mapped[str] = mapped_column(String(512))
+    artist: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    duration_sec: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[SongStatus] = mapped_column(Enum(SongStatus), default=SongStatus.pending)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    stems: Mapped[list["Stem"]] = relationship(
+        back_populates="song", cascade="all, delete-orphan", order_by="Stem.position"
+    )
+    jobs: Mapped[list["Job"]] = relationship(
+        back_populates="song", cascade="all, delete-orphan", order_by="Job.created_at"
+    )
+
+
+class Stem(Base):
+    __tablename__ = "stems"
+    __table_args__ = (UniqueConstraint("song_id", "separator", "name"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    song_id: Mapped[str] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    # Which model produced it, e.g. "htdemucs_6s". Lets several separations coexist.
+    separator: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(64))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    relative_path: Mapped[str] = mapped_column(String(512))
+    media_type: Mapped[str] = mapped_column(String(64))
+
+    song: Mapped[Song] = relationship(back_populates="stems")
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    song_id: Mapped[str] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32), default="process")
+    status: Mapped[JobStatus] = mapped_column(Enum(JobStatus), default=JobStatus.queued)
+    step: Mapped[JobStep] = mapped_column(Enum(JobStep), default=JobStep.queued)
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    song: Mapped[Song] = relationship(back_populates="jobs")

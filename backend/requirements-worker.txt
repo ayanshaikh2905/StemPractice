@@ -1,0 +1,9 @@
+# Worker (and "inline" job mode): separation models on top of the API requirements.
+-r requirements.txt
+
+# CUDA 12.4 wheels. torch is pinned to 2.5.x because Demucs 4.0.1 checkpoints fail to load
+# under the stricter torch.load defaults introduced in torch 2.6.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.5.1
+torchaudio==2.5.1
+demucs==4.0.1
