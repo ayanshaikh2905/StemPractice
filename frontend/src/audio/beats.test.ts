@@ -6,6 +6,7 @@ import {
   localInterval,
   lowerBound,
   SongBeatGrid,
+  snapTime,
   type BeatAnalysis,
 } from './beats'
 
@@ -110,5 +111,24 @@ describe('barPositionAt', () => {
   it('is null before the first beat', () => {
     expect(barPositionAt(steadyAnalysis(), 0.5)).toBeNull()
     expect(barPositionAt(null, 5)).toBeNull()
+  })
+})
+
+describe('snapTime', () => {
+  const a = steadyAnalysis()
+
+  it('snaps to the nearest beat', () => {
+    expect(snapTime(1.2, a, 'beat')).toBe(1)
+    expect(snapTime(1.3, a, 'beat')).toBe(1.5)
+  })
+
+  it('snaps to the nearest bar start', () => {
+    expect(snapTime(2.4, a, 'bar')).toBe(3)
+    expect(snapTime(1.9, a, 'bar')).toBe(1)
+  })
+
+  it('leaves the time alone when off or without analysis', () => {
+    expect(snapTime(1.234, a, 'off')).toBe(1.234)
+    expect(snapTime(1.234, null, 'beat')).toBe(1.234)
   })
 })

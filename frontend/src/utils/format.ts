@@ -29,3 +29,14 @@ export function stemColor(name: string): string {
 export function stemLabel(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
+
+// 1:02.4 — loop points need more precision than the clock display.
+export function formatPrecise(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) {
+    return '--:--.-'
+  }
+  const tenths = Math.max(0, Math.round(seconds * 10))
+  const minutes = Math.floor(tenths / 600)
+  const rest = (tenths % 600) / 10
+  return `${minutes}:${rest.toFixed(1).padStart(4, '0')}`
+}

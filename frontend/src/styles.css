@@ -682,3 +682,180 @@ a {
 .beat-light.downbeat.on {
   background: var(--warning);
 }
+
+/* Phase 3: waveform, loop, speed, trainer */
+
+:root {
+  --wave: #4b5263;
+  --wave-bar: rgba(255, 255, 255, 0.13);
+  --wave-beat: rgba(255, 255, 255, 0.22);
+}
+
+.transport-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.transport-panel .transport {
+  border: none;
+  padding: 0;
+  background: none;
+  flex-wrap: wrap;
+}
+
+.transport-panel .bar-readout {
+  padding: 0;
+  flex: 1;
+  min-width: 140px;
+}
+
+.speed-badge {
+  font-variant-numeric: tabular-nums;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.waveform {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  touch-action: none;
+  user-select: none;
+}
+
+.waveform canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.waveform-overlay {
+  cursor: pointer;
+}
+
+.loop-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.loop-points {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  flex: 1;
+  min-width: 180px;
+}
+
+.toggle-button {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-weight: 600;
+}
+
+.toggle-button.on {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: var(--bg);
+}
+
+.toggle-button:disabled,
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.snap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.chip {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 0.85rem;
+}
+
+.chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.value.strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-weight: 600;
+}
+
+.primary.small {
+  padding: 4px 12px;
+  font-size: 0.85rem;
+}
+
+.trainer-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+.trainer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trainer-field input {
+  width: 4.5em;
+}
+
+.row.nowrap {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.trainer-status {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.trainer-status .bar {
+  flex-basis: 100%;
+  margin-top: 6px;
+}
+
+.speed-panel .hint,
+.trainer-panel .hint {
+  margin: 12px 0 0;
+}

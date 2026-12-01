@@ -3,7 +3,9 @@
 Play along with any song. Upload a track, and StemPractice splits it into stems
 (vocals, drums, bass, guitar, piano, other). In the mixer you can mute, solo or turn down
 any of them. Mute your instrument to play along, or solo it to learn the part. A metronome
-follows the song's real beat, even when the band speeds up or slows down.
+follows the song's real beat, even when the band speeds up or slows down. Slow the song
+down without changing its pitch, loop a hard section, and let the speed trainer bring it
+back up to tempo one step at a time.
 
 > Audio always comes from a file you upload (MP3, WAV, FLAC, M4A). Spotify links are
 > used for metadata only (phase 4). Nothing is ever downloaded from a streaming service.
@@ -14,8 +16,8 @@ follows the song's real beat, even when the band speeds up or slows down.
 |---|---|---|
 | 1 | Upload → ffmpeg → Demucs 6-stem separation → synced playback with mixer | **Done** |
 | 2 | Beat tracking, metronome locked to the beat, count-in, metronome-only mode | **Done** |
-| 3 | Time-stretch speed control, A-B loop, speed trainer, waveform | Next |
-| 4 | Spotify link metadata | |
+| 3 | Time-stretch speed control, pitch shift, A-B loop, speed trainer, waveform | **Done** |
+| 4 | Spotify link metadata | Next |
 | 5 | SAM Audio "any instrument" text-prompt mode | |
 | 6 | Key/chords, saved practice sessions, polish | |
 
@@ -27,16 +29,16 @@ follows the song's real beat, even when the band speeds up or slows down.
 │ UploadPanel ── POST /songs ──┼──────────────►│ FastAPI                       │
 │ JobProgress ── GET /jobs/:id ┼──── poll ────►│  • validate (ext, ffprobe,    │
 │                              │               │    10 min cap, size cap)      │
-│ PracticeController           │◄── stems ─────│  • SHA-256 cache lookup       │
-│  ├ StemPlayer: one Buffer-   │   (Opus)      │  • enqueue job                │
-│  │ Source per stem, all      │◄── beats ─────│                               │
-│  │ started at the same time  │   (JSON)      └──────┬───────────────▲────────┘
-│  │ → GainNode per stem       │                      │ job id        │ progress
-│  │ → master → speakers       │               ┌──────▼──────┐  ┌─────┴────────┐
-│  └ Metronome: clicks on the  │               │ Redis+Celery│  │ SQLite/      │
-│    same AudioContext clock,  │               │  or inline  │  │ PostgreSQL   │
-│    one per detected beat     │               │  thread     │  │ songs, stems,│
-│ Mixer · Metronome · Count-in │               └──────┬──────┘  │ analyses,jobs│
+│ PracticeController + Timeline│◄── stems ─────│  • SHA-256 cache lookup       │
+│  ├ StretchPlayer:            │   (Opus)      │  • enqueue job                │
+│  │ all stems → ONE stretch   │◄── beats ─────│                               │
+│  │ worklet (12 ch, WASM)     │   (JSON)      └──────┬───────────────▲────────┘
+│  │ → per-stem gain → master  │                      │ job id        │ progress
+│  ├ Metronome: one click per  │               ┌──────▼──────┐  ┌─────┴────────┐
+│  │ beat, timed by Timeline   │               │ Redis+Celery│  │ SQLite/      │
+│  └ Loop · speed trainer      │               │  or inline  │  │ PostgreSQL   │
+│ Waveform · Mixer · Speed     │               │  thread     │  │ songs, stems,│
+│ Pitch · Metronome · Count-in │               └──────┬──────┘  │ analyses,jobs│
 └──────────────────────────────┘                      │         └─────▲────────┘
                                       ┌───────────────▼───────────────┴───────┐
                                       │ Pipeline (worker)                     │
@@ -51,10 +53,20 @@ follows the song's real beat, even when the band speeds up or slows down.
                                       └───────────────────────────────────────┘
 ```
 
-**Why the stems stay in sync:** every stem is decoded to an `AudioBuffer`, and all the
-`AudioBufferSourceNode`s are started with the same `when` on the AudioContext clock. They
-are sample-locked and cannot drift. Phase 3 swaps the sources for one time-stretch
-worklet that mixes the stems before stretching, so they stay in sync at any speed.
+**Why the stems stay in sync at any speed:** all six stems go into *one*
+[Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) node as 12 channels
+(6 × stereo). It time-stretches them together in one pass, then a splitter sends each
+stem to its own volume control. The stems can't drift apart because a single
+processor moves them all. Mixing after the stretch keeps the faders instant. Signalsmith
+Stretch was chosen over SoundTouch because it stays clean at 50% speed, where
+SoundTouch's method starts to sound phasey and warbly.
+
+**One timeline for everything:** each change (play, seek, speed, pitch, loop, a speed
+trainer step) becomes a segment saying "from context time T, song position X plays
+at rate R". The segment goes to the stretcher *and* is stored in a `Timeline` that mirrors
+the stretcher's own arithmetic, including how it wraps the A-B loop. The playhead,
+the metronome and the speed trainer all read that timeline. So clicks stay on the beat
+at 60% speed, across loop jumps, and through trainer steps.
 
 **Why the metronome stays on the beat:** it never counts at a fixed BPM. Beat tracking
 stores every beat and downbeat time, and the metronome schedules one click per detected
@@ -99,9 +111,11 @@ StemPractice/
 └── frontend/
     └── src/
         ├── api/              typed client
-        ├── audio/            StemPlayer, Metronome, PracticeController, beat maths, mixer (+ tests)
+        ├── audio/            StretchPlayer, Timeline, PracticeController, Metronome, trainer,
+        │                     beat maths, mixer, peaks (+ tests, incl. the real WASM worklet)
         ├── hooks/            useJob (polling), useStemPlayer, useMetronomeSettings
-        └── components/       Player, Transport, Mixer, MetronomePanel, MetronomeOnly, ...
+        └── components/       Player, Transport, Waveform, SpeedPanel, TrainerPanel, Mixer,
+                              MetronomePanel, MetronomeOnly, ...
 ```
 
 ## API
@@ -126,6 +140,21 @@ Errors always look like `{"error": {"code": "...", "message": "..."}}`. Codes:
 `unsupported_file`, `file_too_long`, `file_too_large`, `gpu_out_of_memory`,
 `model_not_downloaded`, `ffmpeg_missing`, `not_found`, `conflict`, `interrupted`,
 `analysis_missing`, `beat_tracking_failed`.
+
+## Practice tools
+
+- **Waveform** with bar lines (numbered) and beat ticks. **Click** to jump,
+  **drag** to select a loop, **drag a loop edge** to adjust it. Loop points snap to the
+  nearest beat or bar (Snap: Beat / Bar / Off).
+- **A-B loop**: the ⟳ Loop button or **L**. "Set A" / "Set B" mark the loop at the playhead
+  while listening. Looping is seamless because the stretcher wraps internally.
+- **Speed** 25–150% with the pitch unchanged: slider, ±5 buttons, 50/75/100 presets, or
+  **↑ / ↓** (Shift for 1%). The panel shows the tempo you're playing at (e.g. ≈ 64 BPM).
+- **Pitch** ±12 semitones, for down-tuned guitars or a different key.
+- **Speed trainer**: needs a loop. "Start 60%, +5% every 3 loops, stop at 100%" starts
+  at 60%, and after every 3 passes the next pass begins exactly at A at the new speed.
+  Moving the speed yourself stops the trainer.
+- **Space** plays and pauses everywhere except in text fields.
 
 ## Using the metronome
 
@@ -216,7 +245,8 @@ pytest                                   # fast; uses a fake separator, needs ff
 $env:RUN_MODEL_TESTS=1; pytest           # also runs real htdemucs_6s and beat_this
 
 cd ..\frontend
-npm test                                 # mixer, beat grid, count-in maths
+npm test                                 # mixer, beats, count-in, timeline, trainer, controller,
+                                         # and the real stretch worklet (WASM) run in Node
 ```
 
 ## Performance on the dev laptop (RTX 3050 Laptop, 4 GB)
@@ -225,6 +255,11 @@ Measured with htdemucs_6s, `shifts=1`:
 
 - About **11.6× realtime** on the GPU: a 4-minute song separates in ~20 s, a 10-minute song in under a minute.
 - **~620 MB peak VRAM** allocated by PyTorch, which leaves plenty of headroom on 4 GB.
+- A real 4:33 song: separation and beat tracking took 52 s in total in the Docker GPU
+  worker. beat_this found 85.7 BPM in 4/4.
+- Time-stretch: all 6 stems at 50% speed use about **24% of one CPU core** (measured by
+  running the real WASM worklet in Node). That leaves plenty of room on the browser's
+  audio thread.
 - Beat tracking with beat_this: ~160 MB VRAM, a few seconds per song. On a synthetic
   groove that speeds up from 96 to 112 BPM, it found 98.5% of beats within 70 ms and every
   downbeat. librosa locked onto double time on the same groove, which is why it is only
@@ -241,20 +276,25 @@ Measured with htdemucs_6s, `shifts=1`:
 | `model_not_downloaded` | Run `python -m app.cli download-models` while online |
 | `gpu_out_of_memory` | Close other GPU apps, set `DEMUCS_SEGMENT_SEC=4`, or `DEVICE=cpu` |
 | `/api/health` shows `"cuda": false` | CPU-only torch got installed: `pip install --force-reinstall torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124` |
+| Crackles or dropouts while playing | The stretcher needs CPU on the audio thread. Close heavy tabs and apps; on a laptop, plug in power |
 | Metronome clicks early/late | Use the offset nudge in the metronome panel (output latency differs per device) |
 | "beat could not be found" | Songs with no steady beat (ambient, rubato) can fail. The stems still work. Retry from the song page |
 | Stems won't load in Safari | Set `STEM_FORMAT=mp3` and re-process (Ogg Opus support varies in Safari) |
 | Job stuck after restarting the API | Inline jobs die with the process. They are marked `interrupted` on startup; upload again to retry |
 
-**Browser memory:** stems are decoded to raw float audio so they can play sample-locked.
-That costs about 21 MB per stem per minute. A 4-minute song is ~500 MB for six stems, and a
-10-minute song ~1.3 GB. Chrome and Firefox handle this, but it is the main reason for
-the 10-minute cap.
+**Browser memory:** the stretcher needs the raw float audio of every stem: about 21 MB
+per stem per minute, so ~500 MB for a 4-minute song and ~1.3 GB for 10 minutes. The audio
+is handed to the worklet in 30-second chunks and then released on the page. Loading
+briefly needs about twice that. This is the main reason for the 10-minute cap.
 
 ## Notes
 
 - `torch` is pinned to 2.5.1. Demucs 4.0.1 checkpoints fail to load under the stricter
   `torch.load` defaults that arrived in torch 2.6.
+- `src/audio/stretch.test.ts` runs the real Signalsmith Stretch worklet in Node. It checks
+  that 12 channels stay sample-locked, and that clicks land within 6 ms of where the
+  Timeline predicts at half speed, across loop wraps, and after a speed change. These
+  tests guard the "metronome on the beat at any speed" promise.
 - Beat tracking uses beat_this (CPJKU) rather than madmom. madmom's last release (2018)
   does not build on Python 3.11, and beat_this is more accurate.
 - Tables are created at startup with `create_all`. Add Alembic migrations once the

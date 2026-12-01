@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Song } from '../api/types'
 import { PracticeController } from '../audio/PracticeController'
-import { StemPlayer } from '../audio/StemPlayer'
+import { StretchPlayer } from '../audio/StretchPlayer'
 
 interface PlayerState {
   controller: PracticeController | null
@@ -25,7 +25,7 @@ export function useStemPlayer(song: Song): PlayerState {
       }
     }
 
-    StemPlayer.load(stems, onProgress, abort.signal)
+    StretchPlayer.load(stems, onProgress, abort.signal)
       .then((player) => {
         if (abort.signal.aborted) {
           void player.dispose()

@@ -1,8 +1,12 @@
 // Lookahead metronome ("A Tale of Two Clocks"): a coarse JS timer wakes up often, and every
 // click is scheduled on the AudioContext clock, which is sample-accurate. Timer jitter only
 // changes *when we schedule*, never *when the click sounds*.
+//
+// Clicks come from a BeatGrid (song positions) mapped to context time through a Timeline,
+// the same model the player uses, so speed changes and A-B loops are followed for free.
 
-import type { Beat, BeatGrid } from './beats'
+import type { BeatGrid } from './beats'
+import type { Timeline } from './timeline'
 
 export type ClickSound = 'click' | 'woodblock' | 'beep'
 
@@ -11,6 +15,12 @@ export const CLICK_SOUNDS: { value: ClickSound; label: string }[] = [
   { value: 'woodblock', label: 'Woodblock' },
   { value: 'beep', label: 'Beep' },
 ]
+
+// A click already placed on the context clock (used for the count-in).
+export interface TimedClick {
+  ctx: number
+  accent: boolean
+}
 
 const WAKE_MS = 25
 const LOOKAHEAD_SEC = 0.15
@@ -32,6 +42,13 @@ const VOICES: Record<ClickSound, Voice> = {
   beep: { type: 'sine', freq: 880, accentFreq: 1320, decay: 0.09, pitchDrop: 1 },
 }
 
+interface ScheduledClick {
+  osc: OscillatorNode
+  // Timeline time of the beat (before the offset nudge), used to cancel after a change.
+  beatCtx: number
+  end: number
+}
+
 export class Metronome {
   readonly ctx: AudioContext
   enabled = true
@@ -41,15 +58,12 @@ export class Metronome {
 
   private output: GainNode
   private grid: BeatGrid | null = null
+  private timeline: Timeline | null = null
   private timer: number | undefined
   private running = false
-  private scheduled: { osc: OscillatorNode; end: number }[] = []
-  // Timeline mapping: song time `anchorSong` plays at context time `anchorCtx`.
-  private anchorCtx = 0
-  private anchorSong = 0
-  private rate = 1
-  // Song time from which the next tick looks for beats.
-  private nextFrom = 0
+  private scheduled: ScheduledClick[] = []
+  // Context time up to which beats have been scheduled.
+  private scheduledUntil = 0
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx
@@ -68,7 +82,7 @@ export class Metronome {
   setEnabled(enabled: boolean): void {
     this.enabled = enabled
     if (!enabled) {
-      this.cancelScheduled()
+      this.cancelFrom(-Infinity)
     }
   }
 
@@ -76,25 +90,34 @@ export class Metronome {
     return this.running
   }
 
-  // Start clicking along with a timeline. `countIn` clicks play even when the metronome is off.
-  start(anchorCtx: number, anchorSong: number, rate = 1, countIn: Beat[] = []): void {
+  // Click along with `timeline` from context time `from`. Count-in clicks play even when
+  // the metronome itself is switched off.
+  follow(timeline: Timeline, from: number, countIn: TimedClick[] = []): void {
     this.stop()
-    this.anchorCtx = anchorCtx
-    this.anchorSong = anchorSong
-    this.rate = rate
-    this.nextFrom = anchorSong
-    for (const beat of countIn) {
-      this.scheduleClick(this.ctxTimeOf(beat.time), beat.accent)
+    this.timeline = timeline
+    this.scheduledUntil = from
+    for (const click of countIn) {
+      this.scheduleClick(click.ctx, click.ctx + this.offsetSec, click.accent)
     }
     this.running = true
     this.tick()
+  }
+
+  // The timeline changed from context time `from` (speed change, seek, loop step):
+  // drop clicks already placed after it and schedule again with the new mapping.
+  retime(from: number): void {
+    if (!this.running) {
+      return
+    }
+    this.cancelFrom(from)
+    this.scheduledUntil = Math.min(this.scheduledUntil, from)
   }
 
   stop(): void {
     this.running = false
     window.clearTimeout(this.timer)
     this.timer = undefined
-    this.cancelScheduled()
+    this.cancelFrom(-Infinity)
   }
 
   dispose(): void {
@@ -102,40 +125,41 @@ export class Metronome {
     this.output.disconnect()
   }
 
-  // Play one click now (used for a preview when changing the sound).
+  // One click now (preview when choosing a sound).
   preview(accent = true): void {
-    this.scheduleClick(this.ctx.currentTime + 0.02, accent)
-  }
-
-  private ctxTimeOf(songTime: number): number {
-    return this.anchorCtx + (songTime - this.anchorSong) / this.rate + this.offsetSec
+    const at = this.ctx.currentTime + 0.02
+    this.scheduleClick(at, at, accent)
   }
 
   private tick = (): void => {
-    if (!this.running) {
+    if (!this.running || !this.timeline) {
       return
     }
     const lookahead = document.hidden ? HIDDEN_LOOKAHEAD_SEC : LOOKAHEAD_SEC
-    const horizonCtx = this.ctx.currentTime + lookahead
-    const horizonSong = this.anchorSong + (horizonCtx - this.offsetSec - this.anchorCtx) * this.rate
-
-    if (horizonSong > this.nextFrom) {
+    // Clicks sound at beat time + offset, so look that much less far on the timeline.
+    const horizon = this.ctx.currentTime + lookahead - this.offsetSec
+    if (horizon > this.scheduledUntil) {
       if (this.enabled && this.grid) {
-        for (const beat of this.grid.between(this.nextFrom, horizonSong)) {
-          const at = this.ctxTimeOf(beat.time)
-          // Skip clicks already in the past (e.g. after a negative offset change).
-          if (at >= this.ctx.currentTime) {
-            this.scheduleClick(at, beat.accent)
+        for (const piece of this.timeline.pieces(this.scheduledUntil, horizon)) {
+          const songEnd = piece.songStart + (piece.ctxEnd - piece.ctxStart) * piece.rate
+          for (const beat of this.grid.between(piece.songStart, songEnd)) {
+            const beatCtx = piece.ctxStart + (beat.time - piece.songStart) / piece.rate
+            const at = beatCtx + this.offsetSec
+            // Skip clicks already in the past (e.g. right after a negative offset change).
+            if (at >= this.ctx.currentTime) {
+              this.scheduleClick(beatCtx, at, beat.accent)
+            }
           }
         }
       }
-      this.nextFrom = horizonSong
+      this.scheduledUntil = horizon
     }
-    this.pruneFinished()
+    const now = this.ctx.currentTime
+    this.scheduled = this.scheduled.filter((click) => click.end > now)
     this.timer = window.setTimeout(this.tick, WAKE_MS)
   }
 
-  private scheduleClick(at: number, accent: boolean): void {
+  private scheduleClick(beatCtx: number, at: number, accent: boolean): void {
     const voice = VOICES[this.sound]
     const osc = this.ctx.createOscillator()
     const env = this.ctx.createGain()
@@ -145,7 +169,7 @@ export class Metronome {
     osc.type = voice.type
     osc.frequency.setValueAtTime(freq, at)
     osc.frequency.exponentialRampToValueAtTime(freq * voice.pitchDrop, at + voice.decay)
-    // Fast attack and exponential decay make a short percussive tick without clicks of its own.
+    // Fast attack and exponential decay: a short percussive tick with no click of its own.
     env.gain.setValueAtTime(0.0001, at)
     env.gain.exponentialRampToValueAtTime(peak, at + 0.002)
     env.gain.exponentialRampToValueAtTime(0.0001, at + voice.decay)
@@ -155,22 +179,22 @@ export class Metronome {
     osc.start(at)
     osc.stop(at + voice.decay + 0.01)
     osc.onended = () => env.disconnect()
-    this.scheduled.push({ osc, end: at + voice.decay + 0.01 })
+    this.scheduled.push({ osc, beatCtx, end: at + voice.decay + 0.01 })
   }
 
-  private pruneFinished(): void {
-    const now = this.ctx.currentTime
-    this.scheduled = this.scheduled.filter((click) => click.end > now)
-  }
-
-  private cancelScheduled(): void {
+  private cancelFrom(beatCtx: number): void {
+    const keep: ScheduledClick[] = []
     for (const click of this.scheduled) {
-      try {
-        click.osc.stop()
-      } catch {
-        // Already stopped.
+      if (click.beatCtx >= beatCtx) {
+        try {
+          click.osc.stop()
+        } catch {
+          // Already stopped.
+        }
+      } else {
+        keep.push(click)
       }
     }
-    this.scheduled = []
+    this.scheduled = keep
   }
 }

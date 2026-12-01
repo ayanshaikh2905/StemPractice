@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FixedTempoGrid } from '../audio/beats'
 import { CLICK_SOUNDS, Metronome, type ClickSound } from '../audio/Metronome'
 import { sliderToGain } from '../audio/mixer'
+import { Timeline } from '../audio/timeline'
 import { useMetronomeSettings } from '../hooks/useMetronomeSettings'
 
 const MIN_BPM = 30
@@ -71,7 +72,10 @@ export function MetronomeOnly() {
     metronome.setGrid(new FixedTempoGrid(nextBpm, nextBeats))
     const start = metronome.ctx.currentTime + 0.05
     startCtxRef.current = start
-    metronome.start(start, 0)
+    // A plain 1x timeline starting at song time 0: the grid's beats map straight to clicks.
+    const timeline = new Timeline()
+    timeline.push({ ctx: start, input: 0, rate: 1, active: true, loopStart: 0, loopEnd: 0 }, metronome.ctx.currentTime)
+    metronome.follow(timeline, start)
     setRunning(true)
   }
 

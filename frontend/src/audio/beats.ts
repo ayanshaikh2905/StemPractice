@@ -153,3 +153,20 @@ export function barPositionAt(analysis: BeatAnalysis | null, time: number): BarP
   const barStartIndex = lowerBound(analysis.beats, analysis.downbeats[downIndex] - DOWNBEAT_TOLERANCE_SEC)
   return { bar: downIndex + 1, beat: beatIndex - barStartIndex + 1, beatsPerBar }
 }
+
+export type SnapMode = 'off' | 'beat' | 'bar'
+
+// Snap a time to the nearest beat or bar start (for loop points); unchanged without analysis.
+export function snapTime(time: number, analysis: BeatAnalysis | null, mode: SnapMode): number {
+  if (mode === 'off' || !analysis) {
+    return time
+  }
+  const grid = mode === 'bar' ? analysis.downbeats : analysis.beats
+  if (grid.length === 0) {
+    return time
+  }
+  const index = lowerBound(grid, time)
+  const after = index < grid.length ? grid[index] : Infinity
+  const before = index > 0 ? grid[index - 1] : -Infinity
+  return time - before <= after - time ? before : after
+}
