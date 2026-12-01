@@ -308,6 +308,8 @@ Measured with htdemucs_6s, `shifts=1`:
 | `model_not_downloaded` | Run `python -m app.cli download-models` while online |
 | `gpu_out_of_memory` | Close other GPU apps, set `DEMUCS_SEGMENT_SEC=4`, or `DEVICE=cpu` |
 | `/api/health` shows `"cuda": false` | CPU-only torch got installed: `pip install --force-reinstall torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124` |
+| No sound when opened from another device (e.g. `http://192.168.x.x:8080`) | Browsers only allow the audio engine (AudioWorklet) on `localhost` or HTTPS. Use `http://localhost:…` on the same machine, or put the app behind HTTPS |
+| "The audio engine stopped responding" | The stretch worklet stopped producing audio. Reload the page, and if it repeats, share the browser console (F12) output |
 | Crackles or dropouts while playing | The stretcher needs CPU on the audio thread. Close heavy tabs and apps; on a laptop, plug in power |
 | "Spotify rejected the client id/secret" | Re-copy both values from the dashboard into `.env` (no quotes or spaces), then restart the API |
 | No Spotify box next to upload | Keys missing in `.env`, or the API wasn't restarted after adding them |
@@ -325,6 +327,11 @@ briefly needs about twice that. This is the main reason for the 10-minute cap.
 
 - `torch` is pinned to 2.5.1. Demucs 4.0.1 checkpoints fail to load under the stricter
   `torch.load` defaults that arrived in torch 2.6.
+- signalsmith-stretch 1.3.2 has two traps, both verified in real Chrome, and each one makes
+  playback silently fail: the node must be created with `numberOfInputs: 1`, and all audio
+  must be added with a single `addBuffers()` call (it can't read across several buffers).
+  `src/audio/stretchSetup.ts` owns both rules, and tests guard them. A watchdog pauses
+  playback with a clear message if the worklet ever stops reporting progress.
 - `src/audio/stretch.test.ts` runs the real Signalsmith Stretch worklet in Node. It checks
   that 12 channels stay sample-locked, and that clicks land within 6 ms of where the
   Timeline predicts at half speed, across loop wraps, and after a speed change. These

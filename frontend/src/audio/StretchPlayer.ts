@@ -8,6 +8,7 @@
 
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch'
 import { addToMix, computePeaks, type Peaks } from './peaks'
+import { stemsToChannels, stretchNodeOptions } from './stretchSetup'
 import type { Segment } from './timeline'
 
 export interface StemInput {
@@ -18,8 +19,8 @@ export interface StemInput {
 export type LoadProgress = (fraction: number, label: string) => void
 
 const SAMPLE_RATE = 44100
-// Audio is handed to the worklet in chunks so we never need a second full copy at once.
-const CHUNK_SEC = 30
+// While playing, the worklet reports its position this often; silence means it has stopped.
+const PROGRESS_INTERVAL_SEC = 0.25
 // Gain ramp time constant: fast enough to feel instant, slow enough to avoid clicks.
 const GAIN_SMOOTHING_SEC = 0.015
 
@@ -34,6 +35,7 @@ export class StretchPlayer {
 
   private master: GainNode
   private gains: Map<string, GainNode>
+  private lastProgressAt = performance.now()
 
   private constructor(ctx: AudioContext, node: StretchNode, names: string[], duration: number, peaks: Peaks, latency: number) {
     this.ctx = ctx
@@ -56,6 +58,11 @@ export class StretchPlayer {
       merger.connect(gain)
       gain.connect(this.master)
       this.gains.set(name, gain)
+    })
+
+    // Only the worklet's audio callback sends these regularly, so they double as a heartbeat.
+    void node.setUpdateInterval(PROGRESS_INTERVAL_SEC, () => {
+      this.lastProgressAt = performance.now()
     })
   }
 
@@ -84,28 +91,14 @@ export class StretchPlayer {
       const peaks = computePeaks(mix, SAMPLE_RATE)
 
       onProgress(0.85, 'Starting the time-stretch engine')
-      const node = await SignalsmithStretch(ctx, {
-        numberOfInputs: 0,
-        numberOfOutputs: 1,
-        outputChannelCount: [stems.length * 2],
-      })
+      // See stretchSetup.ts: exactly these options, and all audio in a single addBuffers().
+      const node = await SignalsmithStretch(ctx, stretchNodeOptions(stems.length))
       const latency = await node.latency()
-
-      const chunk = CHUNK_SEC * SAMPLE_RATE
-      for (let start = 0; start < length; start += chunk) {
-        const end = Math.min(length, start + chunk)
-        const channels: Float32Array[] = []
-        for (const buffer of decoded) {
-          for (const data of stereoOf(buffer)) {
-            const piece = new Float32Array(end - start)
-            piece.set(data.subarray(start, Math.min(end, data.length)))
-            channels.push(piece)
-          }
-        }
-        // Transfer (not copy) each chunk into the worklet.
-        await node.addBuffers(channels, channels.map((c) => c.buffer as ArrayBuffer))
-        onProgress(0.85 + (0.15 * end) / length, 'Starting the time-stretch engine')
-      }
+      const channels = stemsToChannels(decoded.map(channelsOf), length)
+      decoded.length = 0
+      // Transfer (not copy) the audio into the worklet; the page keeps no second copy.
+      await node.addBuffers(channels, channels.map((c) => c.buffer as ArrayBuffer))
+      onProgress(1, 'Ready')
 
       return new StretchPlayer(ctx, node, stems.map((s) => s.name), duration, peaks, latency)
     } catch (error) {
@@ -127,6 +120,11 @@ export class StretchPlayer {
     })
   }
 
+  // Milliseconds since the worklet last reported playing audio.
+  progressAgeMs(): number {
+    return performance.now() - this.lastProgressAt
+  }
+
   setGains(gains: Record<string, number>): void {
     const now = this.ctx.currentTime
     for (const [name, value] of Object.entries(gains)) {
@@ -146,13 +144,6 @@ export class StretchPlayer {
 
 function channelsOf(buffer: AudioBuffer): Float32Array[] {
   return Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c))
-}
-
-// Always two channels per stem (a mono stem is played on both sides).
-function stereoOf(buffer: AudioBuffer): [Float32Array, Float32Array] {
-  const left = buffer.getChannelData(0)
-  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left
-  return [left, right]
 }
 
 async function downloadAll(stems: StemInput[], onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<ArrayBuffer[]> {

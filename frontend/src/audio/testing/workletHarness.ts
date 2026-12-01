@@ -53,11 +53,19 @@ async function loadProcessor(sampleRate: number): Promise<ProcessorCtor> {
   return processorClass
 }
 
-export async function createHarness(channels: number, sampleRate = 44100): Promise<HarnessNode> {
+// Pass the same AudioWorkletNodeOptions the app uses: the input list handed to process() is
+// built from numberOfInputs exactly like Chrome does (0 inputs -> an empty list).
+export async function createHarness(
+  channels: number,
+  sampleRate = 44100,
+  options: AudioWorkletNodeOptions = { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [channels] },
+): Promise<HarnessNode> {
   const Ctor = await loadProcessor(sampleRate)
   const scope = globalThis as Record<string, unknown>
   scope.currentTime = 0
-  const processor = new Ctor({ numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [channels] })
+  const processor = new Ctor(options)
+  // Unconnected inputs arrive as empty arrays.
+  const inputs: Float32Array[][] = Array.from({ length: options.numberOfInputs ?? 1 }, () => [])
   const port = processor.port
 
   // Wait for the WASM module to report ready.
@@ -91,7 +99,7 @@ export async function createHarness(channels: number, sampleRate = 44100): Promi
       for (let q = 0; q < quanta; q++) {
         scope.currentTime = frame / sampleRate
         const t0 = performance.now()
-        processor.process([[]], [block], {})
+        processor.process(inputs, [block], {})
         harness.processMs += performance.now() - t0
         for (let c = 0; c < channels; c++) {
           out[c].set(block[c], q * QUANTUM)

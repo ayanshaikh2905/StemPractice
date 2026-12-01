@@ -16,6 +16,8 @@ const SCHEDULE_MARGIN_SEC = 0.03
 // Trainer steps are scheduled this long before the loop wraps, so they start exactly at A.
 const STEP_LOOKAHEAD_SEC = 0.25
 const TICK_MS = 40
+// If the stretch engine sends no progress for this long while playing, it has stopped.
+const STALL_MS = 1500
 // Shortest loop we allow (shorter loops are almost always a mis-click).
 export const MIN_LOOP_SEC = 0.25
 
@@ -30,6 +32,8 @@ export class PracticeController {
   readonly timeline = new Timeline()
   analysis: BeatAnalysis | null = null
   countInBars = 0
+  // Set when the audio engine stops working, so the UI can say so instead of going silent.
+  engineError: string | null = null
 
   // Percent (25..150) and semitones (-12..12).
   private speedPercent = 100
@@ -129,6 +133,7 @@ export class PracticeController {
       return
     }
     const ctx = this.player.ctx
+    this.engineError = null
     if (ctx.state !== 'running') {
       await ctx.resume()
     }
@@ -359,6 +364,15 @@ export class PracticeController {
       return
     }
     const now = this.player.ctx.currentTime
+
+    // Watchdog: a crashed AudioWorklet just outputs silence, with no error event in Chrome.
+    if (now > this.playStartCtx + 0.5 && this.player.progressAgeMs() > STALL_MS) {
+      this.engineError =
+        'The audio engine stopped responding, so playback was paused. Reload the page to try again. ' +
+        'If it keeps happening, open the browser console (F12) and share any errors.'
+      this.pause()
+      return
+    }
 
     // End of the song (no loop): stop and go back to the start.
     if (!this.loopEnabled && now > this.playStartCtx && this.timeline.positionAt(now) >= this.duration) {

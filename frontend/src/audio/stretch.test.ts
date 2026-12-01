@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { SongBeatGrid } from './beats'
+import { stemsToChannels, stretchNodeOptions } from './stretchSetup'
 import { createHarness } from './testing/workletHarness'
 import { Timeline, type Segment } from './timeline'
 
@@ -147,5 +148,70 @@ describe('stretch worklet + Timeline', () => {
     const predicted = predictedClicks(timeline, at + 0.05, chunkStart + 4.8)
     const { worstMs } = compare(found, predicted)
     expect(worstMs).toBeLessThan(TOLERANCE_MS)
+  })
+})
+
+// Regression: in the browser, playback was completely silent. Two setup mistakes each crash
+// the worklet's process() (Chrome shows no error, the node just outputs silence). These tests
+// run the app's exact setup through the real worklet, idle first, like the app.
+describe('the app setup actually plays (regression: silent playback)', () => {
+  function stems(seconds: number, count: number): Float32Array[][] {
+    const length = Math.round(seconds * SR)
+    return Array.from({ length: count }, (_, s) => {
+      const tone = Float32Array.from({ length }, (_, i) => 0.5 * Math.sin((2 * Math.PI * (220 + 55 * s) * i) / SR))
+      return [tone, tone.slice()]
+    })
+  }
+
+  function rms(signal: Float32Array, from: number, to: number): number {
+    let sum = 0
+    for (let i = from; i < to; i++) {
+      sum += signal[i] * signal[i]
+    }
+    return Math.sqrt(sum / (to - from))
+  }
+
+  it('six stems with stretchNodeOptions + stemsToChannels play on every channel', async () => {
+    const node = await createHarness(12, SR, stretchNodeOptions(6))
+    // Idle before Play, exactly like the app (this is where numberOfInputs: 0 crashed).
+    node.render(0.5)
+    const length = 40 * SR
+    await node.call('addBuffers', stemsToChannels(stems(40, 6), length))
+    await node.call('schedule', { output: node.currentTime + 0.2, active: true, input: 29, rate: 0.6 })
+    const out = node.render(4)
+    // Every stem side has sound for the whole stretch, including across the 30 s mark.
+    for (const channel of out) {
+      expect(rms(channel, Math.round(0.5 * SR), channel.length)).toBeGreaterThan(0.25)
+    }
+  })
+
+  it('library limitation: numberOfInputs 0 crashes the worklet while idle', async () => {
+    const node = await createHarness(2, SR, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] })
+    expect(() => node.render(0.1)).toThrow()
+  })
+
+  it('library limitation: audio split over several addBuffers calls crashes playback', async () => {
+    const node = await createHarness(2, SR)
+    const [left, right] = stems(4, 1)[0]
+    await node.call('addBuffers', [left.slice(0, 2 * SR), right.slice(0, 2 * SR)])
+    await node.call('addBuffers', [left.slice(2 * SR), right.slice(2 * SR)])
+    await node.call('schedule', { output: 0.1, active: true, input: 0, rate: 1 })
+    // If this ever stops throwing, a newer signalsmith-stretch fixed it and chunked loading
+    // (lower peak memory) becomes possible again.
+    expect(() => node.render(2)).toThrow(/out of bounds/)
+  })
+})
+
+describe('stemsToChannels', () => {
+  it('makes two full-length channels per stem, duplicating mono and padding short stems', () => {
+    const stereo = [Float32Array.from([1, 2, 3]), Float32Array.from([4, 5, 6])]
+    const mono = [Float32Array.from([7, 8])]
+    const channels = stemsToChannels([stereo, mono], 3)
+    expect(channels.map((c) => Array.from(c))).toEqual([
+      [1, 2, 3],
+      [4, 5, 6],
+      [7, 8, 0],
+      [7, 8, 0],
+    ])
   })
 })

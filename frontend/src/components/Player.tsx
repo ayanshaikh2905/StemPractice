@@ -3,6 +3,7 @@ import { getAnalysis } from '../api/client'
 import type { Analysis, Song } from '../api/types'
 import type { SnapMode } from '../audio/beats'
 import { effectiveGains, initialMixer, sliderToGain, type MixerState } from '../audio/mixer'
+import { useControllerVersion } from '../hooks/useController'
 import { useMetronomeSettings } from '../hooks/useMetronomeSettings'
 import { useStemPlayer } from '../hooks/useStemPlayer'
 import { formatPercent } from '../utils/format'
@@ -32,6 +33,7 @@ function keyTarget(target: EventTarget | null): 'text' | 'slider' | 'other' {
 
 export function Player({ song }: { song: Song }) {
   const { controller, progress, label, error } = useStemPlayer(song)
+  useControllerVersion(controller)
   const names = song.stems.map((stem) => stem.name)
   const [mixer, setMixer] = useState<MixerState>(() => initialMixer(names))
   const [master, setMaster] = useState(DEFAULT_MASTER)
@@ -152,6 +154,7 @@ export function Player({ song }: { song: Song }) {
 
   return (
     <div className="player">
+      {controller.engineError && <p className="panel error">{controller.engineError}</p>}
       <Transport controller={controller} analysis={analysis} snap={snap} onSnapChange={setSnap} />
       {analysisState === 'missing' && <AnalysisStatus songId={song.id} onAnalyzed={() => void loadAnalysis()} />}
       <div className="panel-grid">

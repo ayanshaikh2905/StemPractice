@@ -34,11 +34,14 @@ function fakeContext() {
 function setup(duration = 60) {
   const ctx = fakeContext()
   const sent: Segment[] = []
+  // Flip to simulate the worklet going silent (crashed).
+  const stalled = { value: false }
   const player = {
     ctx,
     duration,
     latency: LATENCY,
     schedule: (seg: Segment) => sent.push({ ...seg }),
+    progressAgeMs: () => (stalled.value ? 5000 : 0),
     setGains() {},
     setMasterVolume() {},
     dispose: async () => {},
@@ -52,7 +55,7 @@ function setup(duration = 60) {
       vi.advanceTimersByTime(10)
     }
   }
-  return { ctx, sent, controller, advance }
+  return { ctx, sent, controller, advance, stalled }
 }
 
 beforeEach(() => {
@@ -151,6 +154,18 @@ describe('PracticeController', () => {
     advance(3.5)
     expect(controller.isPlaying).toBe(false)
     expect(controller.currentTime).toBe(0)
+  })
+
+  it('pauses with a clear message when the audio engine stops responding', async () => {
+    const { controller, advance, stalled } = setup()
+    await controller.play()
+    advance(1)
+    expect(controller.isPlaying).toBe(true)
+    expect(controller.engineError).toBeNull()
+    stalled.value = true
+    advance(0.2)
+    expect(controller.isPlaying).toBe(false)
+    expect(controller.engineError).toMatch(/stopped responding/)
   })
 
   it('turning the loop on past B jumps back to A', async () => {
