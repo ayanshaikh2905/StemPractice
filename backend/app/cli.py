@@ -29,12 +29,17 @@ def check() -> int:
 
 
 def download_models() -> int:
+    from app.services.analysis.beat_this_tracker import load_beat_this
     from app.services.separation.demucs_separator import load_demucs_model
 
-    name = get_settings().demucs_model
-    print(f"Downloading / loading Demucs model '{name}' ...")
-    model = load_demucs_model(name)
+    settings = get_settings()
+    print(f"Downloading / loading Demucs model '{settings.demucs_model}' ...")
+    model = load_demucs_model(settings.demucs_model)
     print(f"OK. Stems: {', '.join(model.sources)}")
+
+    print(f"Downloading / loading beat_this checkpoint '{settings.beat_this_checkpoint}' ...")
+    load_beat_this(settings.beat_this_checkpoint, "cpu")
+    print("OK.")
     return 0
 
 

@@ -54,6 +54,16 @@ class ModelNotAvailableError(AppError):
     http_status = 503
 
 
+class AnalysisMissingError(AppError):
+    code = "analysis_missing"
+    http_status = 404
+
+
+class BeatTrackingError(AppError):
+    code = "beat_tracking_failed"
+    http_status = 500
+
+
 class UnsupportedTargetError(AppError):
     code = "unsupported_target"
     http_status = 422

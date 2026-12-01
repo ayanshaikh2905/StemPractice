@@ -1,4 +1,4 @@
-import type { Job, Song, SongSummary, UploadResult } from './types'
+import type { Analysis, Job, Song, SongSummary, UploadResult } from './types'
 
 export class ApiError extends Error {
   code: string
@@ -44,6 +44,26 @@ export function getSong(id: string): Promise<Song> {
 
 export function getJob(id: string): Promise<Job> {
   return getJson(`/api/jobs/${id}`)
+}
+
+// Null when the song has not been analyzed yet.
+export async function getAnalysis(songId: string): Promise<Analysis | null> {
+  const response = await fetch(`/api/songs/${songId}/analysis`)
+  if (response.status === 404) {
+    return null
+  }
+  if (!response.ok) {
+    throw await parseError(response)
+  }
+  return response.json() as Promise<Analysis>
+}
+
+export async function analyzeSong(songId: string): Promise<Job> {
+  const response = await fetch(`/api/songs/${songId}/analysis`, { method: 'POST' })
+  if (!response.ok) {
+    throw await parseError(response)
+  }
+  return response.json() as Promise<Job>
 }
 
 export async function deleteSong(id: string): Promise<void> {

@@ -484,3 +484,201 @@ input[type='range'] {
 .hint {
   margin: 0;
 }
+
+/* Phase 2: beat readout, metronome, analysis status */
+
+.transport-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bar-readout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  min-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-number {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  min-width: 4.5em;
+}
+
+.count-in-label {
+  color: var(--warning);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.beat-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.beat-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.beat-dot.on {
+  background: var(--accent);
+}
+
+.beat-dot.downbeat.on {
+  background: var(--warning);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.row.center {
+  justify-content: center;
+}
+
+.row p {
+  margin: 0;
+  flex: 1;
+  min-width: 200px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.settings-grid label {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.settings-grid .row input[type='range'] {
+  flex: 1;
+  min-width: 120px;
+}
+
+select,
+input[type='number'] {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.value.wide {
+  min-width: 4.5em;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.switch input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+
+.metronome .hint {
+  margin-top: 12px;
+}
+
+a {
+  color: var(--accent);
+}
+
+.nav-link {
+  text-decoration: none;
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.nav-link:hover,
+.nav-link.active {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.analysis-status p {
+  margin: 0;
+}
+
+/* Metronome-only view */
+
+.tempo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 520px;
+}
+
+.tempo-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.tempo-display .ghost {
+  width: 44px;
+  height: 44px;
+  font-size: 1.3rem;
+}
+
+.tempo-value {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tempo-value input {
+  width: 3.6em;
+  font-size: 2.4rem;
+  font-weight: 700;
+  text-align: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.beat-lights {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.beat-light {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background 0.05s;
+}
+
+.beat-light.on {
+  background: var(--accent);
+}
+
+.beat-light.downbeat.on {
+  background: var(--warning);
+}

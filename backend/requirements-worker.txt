@@ -7,3 +7,8 @@
 torch==2.5.1
 torchaudio==2.5.1
 demucs==4.0.1
+
+# Beat tracking (Phase 2). beat_this is primary; librosa is the no-network fallback.
+# madmom is not used: its last release (2018) does not build on Python 3.11.
+beat_this==1.1.0
+librosa>=0.11,<0.12

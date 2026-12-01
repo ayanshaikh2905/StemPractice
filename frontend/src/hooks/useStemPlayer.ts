@@ -1,40 +1,41 @@
 import { useEffect, useState } from 'react'
 import type { Song } from '../api/types'
+import { PracticeController } from '../audio/PracticeController'
 import { StemPlayer } from '../audio/StemPlayer'
 
 interface PlayerState {
-  player: StemPlayer | null
+  controller: PracticeController | null
   progress: number
   label: string
   error: string | null
 }
 
 export function useStemPlayer(song: Song): PlayerState {
-  const [state, setState] = useState<PlayerState>({ player: null, progress: 0, label: 'Preparing', error: null })
+  const [state, setState] = useState<PlayerState>({ controller: null, progress: 0, label: 'Preparing', error: null })
 
   useEffect(() => {
-    const controller = new AbortController()
-    let created: StemPlayer | null = null
-    setState({ player: null, progress: 0, label: 'Preparing', error: null })
+    const abort = new AbortController()
+    let created: PracticeController | null = null
+    setState({ controller: null, progress: 0, label: 'Preparing', error: null })
 
     const stems = song.stems.map((stem) => ({ name: stem.name, url: stem.url }))
     const onProgress = (progress: number, label: string) => {
-      if (!controller.signal.aborted) {
+      if (!abort.signal.aborted) {
         setState((prev) => ({ ...prev, progress, label }))
       }
     }
 
-    StemPlayer.load(stems, onProgress, controller.signal)
+    StemPlayer.load(stems, onProgress, abort.signal)
       .then((player) => {
-        if (controller.signal.aborted) {
+        if (abort.signal.aborted) {
           void player.dispose()
           return
         }
-        created = player
-        setState({ player, progress: 1, label: 'Ready', error: null })
+        created = new PracticeController(player)
+        setState({ controller: created, progress: 1, label: 'Ready', error: null })
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) {
+        if (abort.signal.aborted) {
           return
         }
         const message = error instanceof Error ? error.message : String(error)
@@ -42,7 +43,7 @@ export function useStemPlayer(song: Song): PlayerState {
       })
 
     return () => {
-      controller.abort()
+      abort.abort()
       if (created) {
         void created.dispose()
       }

@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     separation_chunk_sec: float = 40.0
     separation_overlap_sec: float = 4.0
 
+    # Beat tracking. librosa is always tried as a fallback after beat_this.
+    beat_tracker: Literal["beat_this", "librosa"] = "beat_this"
+    beat_this_checkpoint: str = "final0"
+
     # Stem files sent to the browser
     stem_format: Literal["opus", "mp3"] = "opus"
     stem_bitrate: str = "160k"

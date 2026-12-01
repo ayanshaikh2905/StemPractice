@@ -20,7 +20,13 @@ const START_DELAY_SEC = 0.05
 // Gain ramp time constant: fast enough to feel instant, slow enough to avoid clicks.
 const GAIN_SMOOTHING_SEC = 0.015
 
-export type LoadProgress = (fraction: number, label: string) => void
+export interface TimelineAnchor {
+  // Context time at which `songTime` is heard.
+  ctxTime: number
+  songTime: number
+}
+
+export type LoadProgress =(fraction: number, label: string) => void
 
 export class StemPlayer {
   readonly ctx: AudioContext
@@ -109,6 +115,11 @@ export class StemPlayer {
     return this.playing
   }
 
+  // True during the count-in, before the song itself is heard.
+  get isPreRolling(): boolean {
+    return this.playing && this.ctx.currentTime < this.startCtxTime
+  }
+
   get currentTime(): number {
     if (!this.playing) {
       return this.startOffset
@@ -117,9 +128,11 @@ export class StemPlayer {
     return Math.min(this.startOffset + elapsed, this.duration)
   }
 
-  async play(): Promise<void> {
+  // Starts playback after `preRollSec` (room for a count-in). Returns when, on the context
+  // clock, the song position `songTime` will be heard, so a metronome can lock to it.
+  async play(preRollSec = 0): Promise<TimelineAnchor> {
     if (this.playing) {
-      return
+      return { ctxTime: this.startCtxTime, songTime: this.startOffset }
     }
     // Browsers keep a new AudioContext suspended until a user gesture.
     if (this.ctx.state !== 'running') {
@@ -129,7 +142,7 @@ export class StemPlayer {
       this.startOffset = 0
     }
 
-    const when = this.ctx.currentTime + START_DELAY_SEC
+    const when = this.ctx.currentTime + START_DELAY_SEC + preRollSec
     const token = ++this.playToken
     let first = true
     for (const channel of this.channels.values()) {
@@ -145,6 +158,7 @@ export class StemPlayer {
     }
     this.startCtxTime = when
     this.playing = true
+    return { ctxTime: when, songTime: this.startOffset }
   }
 
   pause(): void {
@@ -156,22 +170,11 @@ export class StemPlayer {
     this.playing = false
   }
 
-  async toggle(): Promise<void> {
-    if (this.playing) {
-      this.pause()
-      return
-    }
-    await this.play()
-  }
-
-  async seek(seconds: number): Promise<void> {
-    const wasPlaying = this.playing
+  // Moves the playhead while stopped. The PracticeController restarts playback if needed.
+  setPosition(seconds: number): void {
     this.stopSources()
     this.playing = false
     this.startOffset = Math.min(Math.max(seconds, 0), this.duration)
-    if (wasPlaying) {
-      await this.play()
-    }
   }
 
   setGains(gains: Record<string, number>): void {

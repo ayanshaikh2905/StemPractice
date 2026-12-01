@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import Job, JobStatus, JobStep, Song, SongStatus, Stem
+from app.models import Analysis, Job, JobStatus, JobStep, Song, SongStatus, Stem
 
 
 class JobOut(BaseModel):
@@ -30,6 +30,23 @@ class StemOut(BaseModel):
     url: str
 
 
+class AnalysisSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tracker: str
+    bpm: float
+    time_signature: int
+
+
+class AnalysisOut(AnalysisSummary):
+    song_id: str
+    # Seconds. The metronome follows these, not the BPM, so tempo drift is handled.
+    beats: list[float]
+    # Bar starts (beat 1). A subset of `beats`.
+    downbeats: list[float]
+    created_at: datetime
+
+
 class SongSummary(BaseModel):
     id: str
     title: str
@@ -43,6 +60,7 @@ class SongOut(SongSummary):
     original_filename: str
     stems: list[StemOut]
     latest_job: JobOut | None
+    analysis: AnalysisSummary | None
 
 
 class UploadOut(BaseModel):
@@ -83,4 +101,9 @@ def song_out(song: Song) -> SongOut:
         original_filename=song.original_filename,
         stems=stems,
         latest_job=JobOut.model_validate(latest) if latest else None,
+        analysis=AnalysisSummary.model_validate(song.analysis) if song.analysis else None,
     )
+
+
+def analysis_out(analysis: Analysis) -> AnalysisOut:
+    return AnalysisOut.model_validate(analysis)

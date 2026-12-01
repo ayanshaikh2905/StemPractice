@@ -7,6 +7,8 @@ import soundfile as sf
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
+from app.services.analysis import set_trackers
+from app.services.analysis.base import BeatResult, BeatTracker
 from app.services.audio_io import AudioData
 from app.services.separation import clear_separators, set_separator
 from app.services.separation.base import Separator, no_progress
@@ -43,6 +45,23 @@ class FakeSeparator(Separator):
         }
 
 
+class FakeTracker(BeatTracker):
+    """A steady 120 BPM 4/4 grid across the whole clip."""
+
+    name = "fake"
+
+    def __init__(self):
+        self.error: Exception | None = None
+        self.calls = 0
+
+    def track(self, audio: AudioData) -> BeatResult:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        beats = list(np.arange(0.25, audio.duration_sec, 0.5))
+        return BeatResult(beats=beats, downbeats=beats[::4], tracker=self.name)
+
+
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
@@ -62,7 +81,15 @@ def fake_separator():
 
 
 @pytest.fixture
-def client(settings, fake_separator):
+def fake_tracker():
+    tracker = FakeTracker()
+    set_trackers([tracker])
+    yield tracker
+    set_trackers(None)
+
+
+@pytest.fixture
+def client(settings, fake_separator, fake_tracker):
     from app.main import create_app
 
     with TestClient(create_app()) as test_client:

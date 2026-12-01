@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -16,6 +16,13 @@ def _uuid() -> str:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+class JobKind:
+    # Full pipeline for a new upload.
+    process = "process"
+    # Beat analysis only (songs processed before Phase 2, or a re-run).
+    analyze = "analyze"
 
 
 class SongStatus(str, enum.Enum):
@@ -60,6 +67,9 @@ class Song(Base):
     jobs: Mapped[list["Job"]] = relationship(
         back_populates="song", cascade="all, delete-orphan", order_by="Job.created_at"
     )
+    analysis: Mapped["Analysis | None"] = relationship(
+        back_populates="song", cascade="all, delete-orphan", uselist=False
+    )
 
 
 class Stem(Base):
@@ -78,12 +88,29 @@ class Stem(Base):
     song: Mapped[Song] = relationship(back_populates="stems")
 
 
+class Analysis(Base):
+    """Beat/tempo analysis. A separate table so adding it needed no migration of `songs`."""
+
+    __tablename__ = "analyses"
+
+    song_id: Mapped[str] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True)
+    tracker: Mapped[str] = mapped_column(String(32))
+    bpm: Mapped[float] = mapped_column(Float)
+    time_signature: Mapped[int] = mapped_column(Integer)
+    # Seconds. Hundreds to a few thousand floats per song, so JSON is fine.
+    beats: Mapped[list[float]] = mapped_column(JSON)
+    downbeats: Mapped[list[float]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    song: Mapped[Song] = relationship(back_populates="analysis")
+
+
 class Job(Base):
     __tablename__ = "jobs"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     song_id: Mapped[str] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(32), default="process")
+    kind: Mapped[str] = mapped_column(String(32), default=JobKind.process)
     status: Mapped[JobStatus] = mapped_column(Enum(JobStatus), default=JobStatus.queued)
     step: Mapped[JobStep] = mapped_column(Enum(JobStep), default=JobStep.queued)
     progress: Mapped[float] = mapped_column(Float, default=0.0)

@@ -148,3 +148,74 @@ def test_unknown_ids_return_404(client):
     assert client.get("/api/songs/nope").json()["error"]["code"] == "not_found"
     assert client.get("/api/jobs/nope").status_code == 404
     assert client.get("/api/songs/nope/stems/fake/guitar").status_code == 404
+
+
+# --- Phase 2: beat analysis -------------------------------------------------
+
+
+@requires_ffmpeg
+def test_upload_also_analyzes_beats(client, tone_wav):
+    song_id = upload(client, tone_wav).json()["song"]["id"]
+
+    song = client.get(f"/api/songs/{song_id}").json()
+    assert song["analysis"] == {"tracker": "fake", "bpm": 120.0, "time_signature": 4}
+
+    analysis = client.get(f"/api/songs/{song_id}/analysis").json()
+    assert analysis["beats"][:3] == [0.25, 0.75, 1.25]
+    assert analysis["downbeats"][:2] == [0.25, 2.25]
+
+
+@requires_ffmpeg
+def test_failed_beat_tracking_still_delivers_stems(client, tone_wav, fake_tracker):
+    from app.errors import BeatTrackingError
+
+    fake_tracker.error = BeatTrackingError("no beat")
+    body = upload(client, tone_wav).json()
+
+    job = client.get(f"/api/jobs/{body['job']['id']}").json()
+    assert job["status"] == "succeeded"
+    assert "beat could not be found" in job["message"]
+    song = client.get(f"/api/songs/{body['song']['id']}").json()
+    assert song["status"] == "ready"
+    assert song["analysis"] is None
+
+    missing = client.get(f"/api/songs/{body['song']['id']}/analysis")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "analysis_missing"
+
+
+@requires_ffmpeg
+def test_analyze_existing_song_on_request(client, tone_wav, fake_tracker):
+    fake_tracker.error = RuntimeError("first run fails")
+    song_id = upload(client, tone_wav).json()["song"]["id"]
+    assert client.get(f"/api/songs/{song_id}").json()["analysis"] is None
+
+    fake_tracker.error = None
+    response = client.post(f"/api/songs/{song_id}/analysis")
+    assert response.status_code == 202
+    job = response.json()
+    assert job["kind"] == "analyze"
+    assert job["status"] == "succeeded"
+    assert client.get(f"/api/songs/{song_id}/analysis").status_code == 200
+
+
+@requires_ffmpeg
+def test_failed_reanalysis_keeps_song_ready(client, tone_wav, fake_tracker):
+    from app.services.analysis import set_trackers
+
+    song_id = upload(client, tone_wav).json()["song"]["id"]
+    fake_tracker.error = RuntimeError("tracker broke")
+    set_trackers([fake_tracker])
+
+    job = client.post(f"/api/songs/{song_id}/analysis").json()
+    assert job["status"] == "failed"
+    assert job["error_code"] == "beat_tracking_failed"
+    song = client.get(f"/api/songs/{song_id}").json()
+    assert song["status"] == "ready"
+    # The earlier good analysis is kept.
+    assert song["analysis"]["tracker"] == "fake"
+
+
+def test_analysis_of_unknown_song_is_404(client):
+    assert client.get("/api/songs/nope/analysis").status_code == 404
+    assert client.post("/api/songs/nope/analysis").status_code == 404

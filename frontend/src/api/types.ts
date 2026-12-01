@@ -32,10 +32,24 @@ export interface SongSummary {
   created_at: string
 }
 
+export interface AnalysisSummary {
+  bpm: number
+  time_signature: number
+  tracker: string
+}
+
+export interface Analysis extends AnalysisSummary {
+  song_id: string
+  beats: number[]
+  downbeats: number[]
+  created_at: string
+}
+
 export interface Song extends SongSummary {
   original_filename: string
   stems: Stem[]
   latest_job: Job | null
+  analysis: AnalysisSummary | null
 }
 
 export interface UploadResult {

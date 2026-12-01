@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import session_scope
 from app.models import Job, JobStatus, Song, SongStatus
-from app.services.pipeline import run_process_job
+from app.services.pipeline import run_job
 
 log = logging.getLogger(__name__)
 
@@ -16,17 +16,17 @@ log = logging.getLogger(__name__)
 _executor: ThreadPoolExecutor | None = None
 
 
-def enqueue_process_job(job_id: str) -> None:
+def enqueue_job(job_id: str) -> None:
     backend = get_settings().job_backend
     if backend == "eager":
-        run_process_job(job_id)
+        run_job(job_id)
         return
     if backend == "inline":
         _get_executor().submit(_run_logged, job_id)
         return
-    from app.worker.tasks import process_song_task
+    from app.worker.tasks import run_job_task
 
-    process_song_task.delay(job_id)
+    run_job_task.delay(job_id)
 
 
 def _get_executor() -> ThreadPoolExecutor:
@@ -38,7 +38,7 @@ def _get_executor() -> ThreadPoolExecutor:
 
 def _run_logged(job_id: str) -> None:
     try:
-        run_process_job(job_id)
+        run_job(job_id)
     except Exception:
         log.exception("Inline job %s crashed", job_id)
 
@@ -56,6 +56,7 @@ def fail_interrupted_jobs() -> int:
             job.error_code = "interrupted"
             job.error_message = "Processing was interrupted because the server restarted. Upload the file again to retry."
             song = session.get(Song, job.song_id)
+            # An interrupted beat analysis leaves the song's stems intact.
             if song is not None and song.status != SongStatus.ready:
                 song.status = SongStatus.failed
             count += 1

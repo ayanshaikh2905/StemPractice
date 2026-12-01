@@ -10,11 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.errors import ConflictError, NotFoundError, UnsupportedFileError
-from app.models import Job, JobStatus, Song, SongStatus, Stem
-from app.schemas import JobOut, SongOut, SongSummary, UploadOut, song_out, song_summary
+from app.errors import AnalysisMissingError, ConflictError, NotFoundError, UnsupportedFileError
+from app.models import Job, JobKind, JobStatus, Song, SongStatus, Stem
+from app.schemas import AnalysisOut, JobOut, SongOut, SongSummary, UploadOut, analysis_out, song_out, song_summary
 from app.services import audio_io, storage
-from app.worker.runner import enqueue_process_job
+from app.worker.runner import enqueue_job
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 
@@ -99,7 +99,7 @@ def _retry_failed(db: Session, song: Song, tmp_path: Path) -> UploadOut:
 
 
 def _enqueue_and_respond(db: Session, song_id: str, job_id: str) -> UploadOut:
-    enqueue_process_job(job_id)
+    enqueue_job(job_id)
     # The job may have run already (eager mode) in another session; reload fresh rows.
     db.expire_all()
     song = db.get(Song, song_id)
@@ -142,6 +142,32 @@ def get_stem_file(song_id: str, separator: str, name: str, db: Session = Depends
         raise NotFoundError(f"The '{name}' stem file is missing on disk. Re-upload the song.")
     headers = {"Cache-Control": "private, max-age=86400"}
     return FileResponse(path, media_type=stem.media_type, headers=headers)
+
+
+@router.get("/{song_id}/analysis", response_model=AnalysisOut)
+def get_analysis(song_id: str, db: Session = Depends(get_db)) -> AnalysisOut:
+    song = _get_song(db, song_id)
+    if song.analysis is None:
+        raise AnalysisMissingError("This song has not been analyzed yet. POST to this URL to analyze it.")
+    return analysis_out(song.analysis)
+
+
+@router.post("/{song_id}/analysis", response_model=JobOut, status_code=202)
+def start_analysis(song_id: str, db: Session = Depends(get_db)) -> JobOut:
+    """(Re)run beat tracking, e.g. for songs processed before beat analysis existed."""
+    song = _get_song(db, song_id)
+    if song.status != SongStatus.ready:
+        raise ConflictError("Beats can be analyzed once the song has finished processing.")
+    busy = any(job.status in (JobStatus.queued, JobStatus.running) for job in song.jobs)
+    if busy:
+        raise ConflictError("This song already has a job running. Wait for it to finish.")
+    job = Job(song_id=song.id, kind=JobKind.analyze)
+    db.add(job)
+    db.commit()
+    job_id = job.id
+    enqueue_job(job_id)
+    db.expire_all()
+    return JobOut.model_validate(db.get(Job, job_id))
 
 
 def _get_song(db: Session, song_id: str) -> Song:
