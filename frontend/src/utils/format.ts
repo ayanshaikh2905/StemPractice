@@ -12,24 +12,6 @@ export function formatPercent(fraction: number): string {
   return `${Math.round(fraction * 100)}%`
 }
 
-const STEM_COLORS: Record<string, string> = {
-  vocals: '#f472b6',
-  drums: '#fb923c',
-  bass: '#a78bfa',
-  guitar: '#4ade80',
-  piano: '#60a5fa',
-  other: '#94a3b8',
-  rest: '#94a3b8',
-}
-
-export function stemColor(name: string): string {
-  return STEM_COLORS[name] ?? '#facc15'
-}
-
-export function stemLabel(name: string): string {
-  return name.charAt(0).toUpperCase() + name.slice(1)
-}
-
 // 1:02.4 — loop points need more precision than the clock display.
 export function formatPrecise(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds)) {
@@ -41,17 +23,40 @@ export function formatPrecise(seconds: number | null | undefined): string {
   return `${minutes}:${rest.toFixed(1).padStart(4, '0')}`
 }
 
-interface Displayable {
-  title: string
-  artist: string | null
-  spotify: { title: string; artists: string } | null
+// Close in lightness and saturation so no stem shouts over the others, but far enough
+// apart in hue to tell six overlapping waves apart.
+const STEM_COLORS: Record<string, string> = {
+  vocals: '#ff8fab',
+  drums: '#ffb36b',
+  bass: '#a99bff',
+  guitar: '#7fe0a8',
+  piano: '#78c6ff',
+  other: '#c3cad6',
+  rest: '#c3cad6',
 }
 
-// Spotify's title/artist win over the file's own tags when a track is linked.
-export function displayTitle(song: Displayable): string {
-  return song.spotify?.title ?? song.title
+export function stemColor(name: string): string {
+  return STEM_COLORS[name] ?? '#f2d27a'
 }
 
-export function displayArtist(song: Displayable): string | null {
-  return song.spotify?.artists ?? song.artist
+export function stemLabel(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+// A stable hue per song for its artwork tile, so the library is easy to scan without covers.
+export function artHue(id: string): number {
+  let hash = 0
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+  }
+  return hash % 360
+}
+
+export function initials(title: string): string {
+  const words = title.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) {
+    return '♪'
+  }
+  const letters = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]
+  return letters.toUpperCase()
 }

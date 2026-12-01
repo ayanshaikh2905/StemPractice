@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { snapTime, type BeatAnalysis, type SnapMode } from '../audio/beats'
-import { peakRange } from '../audio/peaks'
+import { peakMean } from '../audio/peaks'
 import { MIN_LOOP_SEC, type PracticeController } from '../audio/PracticeController'
 
 interface Props {
@@ -9,7 +9,12 @@ interface Props {
   snap: SnapMode
 }
 
-const HEIGHT = 112
+const HEIGHT = 128
+// Waveform drawn as bars: BAR_PX wide with a 1 px gap.
+const BAR_PX = 2
+const BAR_STEP = 3
+// Room at the top for bar numbers.
+const RULER_PX = 16
 // Grabbing a loop edge within this many CSS pixels resizes the loop instead of starting a new one.
 const EDGE_GRAB_PX = 7
 // Movement before a click turns into a drag-select.
@@ -31,6 +36,8 @@ export function Waveform({ controller, analysis, snap }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
+  // The same waveform fully lit; the overlay copies the played part of it every frame.
+  const litRef = useRef<HTMLCanvasElement | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const hoverRef = useRef<number | null>(null)
   const [width, setWidth] = useState(0)
@@ -60,42 +67,58 @@ export function Waveform({ controller, analysis, snap }: Props) {
     g.clearRect(0, 0, width, HEIGHT)
 
     const secPerPx = duration / width
-    const mid = HEIGHT / 2
-    const waveColor = cssVar('--wave', '#3b4252')
-    const barColor = cssVar('--wave-bar', 'rgba(255,255,255,0.14)')
-    const beatColor = cssVar('--wave-beat', 'rgba(255,255,255,0.22)')
-    const textColor = cssVar('--text-muted', '#8b92a3')
+    const mid = RULER_PX + (HEIGHT - RULER_PX) / 2
+    const half = (HEIGHT - RULER_PX) / 2 - 6
+    const dimColor = cssVar('--wave', 'rgba(255,255,255,0.22)')
+    const litColor = cssVar('--wave-lit', '#ffffff')
+    const barColor = cssVar('--wave-bar', 'rgba(255,255,255,0.08)')
+    const beatColor = cssVar('--wave-beat', 'rgba(255,255,255,0.18)')
+    const textColor = cssVar('--text-3', '#6b7180')
 
-    // Peak amplitude for vertical scale, so quiet songs still fill the view.
-    let loudest = 0.05
-    for (let i = 1; i < controller.player.peaks.data.length; i += 2) {
-      loudest = Math.max(loudest, controller.player.peaks.data[i])
+    const lit = litRef.current ?? document.createElement('canvas')
+    litRef.current = lit
+    lit.width = canvas.width
+    lit.height = canvas.height
+    const l = lit.getContext('2d')!
+    l.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+    // Mean loudness per bar, scaled to the loudest bar so quiet songs still fill the view.
+    const peaks = controller.player.peaks
+    const values: number[] = []
+    let loudest = 1e-4
+    for (let x = 0; x < width; x += BAR_STEP) {
+      const value = peakMean(peaks, x * secPerPx, (x + BAR_STEP) * secPerPx)
+      values.push(value)
+      loudest = Math.max(loudest, value)
     }
-    g.fillStyle = waveColor
-    for (let x = 0; x < width; x++) {
-      const [min, max] = peakRange(controller.player.peaks, x * secPerPx, (x + 1) * secPerPx)
-      const top = mid - (max / loudest) * (mid - 4)
-      const bottom = mid - (min / loudest) * (mid - 4)
-      g.fillRect(x, top, 1, Math.max(1, bottom - top))
-    }
+    g.fillStyle = dimColor
+    l.fillStyle = litColor
+    values.forEach((value, i) => {
+      // A gentle curve makes the difference between quiet and loud sections easier to see.
+      const amount = Math.pow(value / loudest, 1.4)
+      const h = Math.max(1, amount * half)
+      const x = i * BAR_STEP
+      g.fillRect(x, mid - h, BAR_PX, h * 2)
+      l.fillRect(x, mid - h, BAR_PX, h * 2)
+    })
 
     if (analysis) {
       const pxPerBeat = (60 / Math.max(analysis.bpm, 1)) / secPerPx
-      if (pxPerBeat >= 5) {
+      if (pxPerBeat >= 6) {
         g.fillStyle = beatColor
         for (const beat of analysis.beats) {
-          g.fillRect(Math.round(beat / secPerPx), HEIGHT - 6, 1, 6)
+          g.fillRect(Math.round(beat / secPerPx), RULER_PX - 4, 1, 4)
         }
       }
       // Label every Nth bar so numbers never overlap.
       const pxPerBar = pxPerBeat * analysis.time_signature
-      const labelEvery = Math.max(1, Math.ceil(36 / Math.max(pxPerBar, 1)))
-      g.font = '10px system-ui, sans-serif'
+      const labelEvery = Math.max(1, Math.ceil(40 / Math.max(pxPerBar, 1)))
+      g.font = '500 10px "Inter Variable", system-ui, sans-serif'
       analysis.downbeats.forEach((time, index) => {
         const x = Math.round(time / secPerPx)
-        g.fillStyle = barColor
-        g.fillRect(x, 0, 1, HEIGHT)
         if (index % labelEvery === 0) {
+          g.fillStyle = barColor
+          g.fillRect(x, RULER_PX, 1, HEIGHT - RULER_PX)
           g.fillStyle = textColor
           g.fillText(String(index + 1), x + 3, 11)
         }
@@ -114,14 +137,19 @@ export function Waveform({ controller, analysis, snap }: Props) {
     canvas.height = HEIGHT * dpr
     const g = canvas.getContext('2d')!
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const accent = cssVar('--accent', '#4ade80')
-    const warning = cssVar('--warning', '#facc15')
-    const text = cssVar('--text', '#e7e9ee')
+    const loopColor = cssVar('--loop', '#5eead4')
+    const head = cssVar('--playhead', '#ffffff')
+    const text = cssVar('--text', '#eceef2')
     const xOf = (t: number) => (t / duration) * width
 
     let frame = 0
     const draw = () => {
       g.clearRect(0, 0, width, HEIGHT)
+      const playX = Math.round(xOf(controller.currentTime))
+      const lit = litRef.current
+      if (lit && playX > 0) {
+        g.drawImage(lit, 0, 0, playX * dpr, HEIGHT * dpr, 0, 0, playX, HEIGHT)
+      }
       const drag = dragRef.current
       let region = controller.loopRegion
       if (drag?.kind === 'select') {
@@ -133,17 +161,20 @@ export function Waveform({ controller, analysis, snap }: Props) {
         const active = controller.loopEnabled || drag !== null
         const x0 = xOf(region.start)
         const x1 = xOf(region.end)
-        g.globalAlpha = active ? 0.18 : 0.07
-        g.fillStyle = warning
+        g.globalAlpha = active ? 0.14 : 0.05
+        g.fillStyle = loopColor
         g.fillRect(x0, 0, x1 - x0, HEIGHT)
-        g.globalAlpha = active ? 0.9 : 0.35
+        g.globalAlpha = active ? 0.95 : 0.35
         g.fillRect(x0 - 1, 0, 2, HEIGHT)
         g.fillRect(x1 - 1, 0, 2, HEIGHT)
+        // Flags at the top of each edge, labelled A and B.
+        g.fillRect(x0, 0, 14, 14)
+        g.fillRect(x1 - 14, 0, 14, 14)
         g.globalAlpha = 1
-        g.font = 'bold 10px system-ui, sans-serif'
-        g.fillStyle = warning
-        g.fillText('A', x0 + 4, HEIGHT - 8)
-        g.fillText('B', x1 - 11, HEIGHT - 8)
+        g.font = '700 9px "Inter Variable", system-ui, sans-serif'
+        g.fillStyle = '#0b0d12'
+        g.fillText('A', x0 + 4, 10.5)
+        g.fillText('B', x1 - 10, 10.5)
       }
       if (hoverRef.current !== null && !drag) {
         g.globalAlpha = 0.35
@@ -151,9 +182,14 @@ export function Waveform({ controller, analysis, snap }: Props) {
         g.fillRect(Math.round(hoverRef.current) - 0.5, 0, 1, HEIGHT)
         g.globalAlpha = 1
       }
-      const x = xOf(controller.currentTime)
-      g.fillStyle = accent
-      g.fillRect(Math.round(x) - 1, 0, 2, HEIGHT)
+      g.fillStyle = head
+      g.fillRect(playX - 1, 0, 2, HEIGHT)
+      g.beginPath()
+      g.moveTo(playX - 5, 0)
+      g.lineTo(playX + 5, 0)
+      g.lineTo(playX, 6)
+      g.closePath()
+      g.fill()
       frame = requestAnimationFrame(draw)
     }
     frame = requestAnimationFrame(draw)

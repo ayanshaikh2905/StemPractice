@@ -1,5 +1,7 @@
 import { CLICK_SOUNDS, type ClickSound } from '../audio/Metronome'
 import type { MetronomeSettings } from '../hooks/useMetronomeSettings'
+import { Segmented, Slider } from './controls'
+import { MinusIcon, PlusIcon } from './icons'
 
 interface Props {
   settings: MetronomeSettings
@@ -22,64 +24,59 @@ export function MetronomePanel({ settings, onChange, onPreview, summary, metrono
 
   return (
     <section className="panel metronome">
-      <header className="mixer-header">
-        <h3>
-          Metronome {summary && <span className="muted small">· {summary}</span>}
-        </h3>
+      <header className="panel-header">
+        <h3 className="panel-title">Metronome</h3>
+        {summary && <span className="panel-note">Locked to the song · {summary}</span>}
         <label className="switch">
           <input type="checkbox" checked={settings.enabled} onChange={(event) => onChange({ enabled: event.target.checked })} />
-          <span>{settings.enabled ? 'On' : 'Off'}</span>
+          <span className="switch-track" aria-hidden="true" />
+          <span className="switch-label">{settings.enabled ? 'On' : 'Off'}</span>
         </label>
       </header>
 
-      <div className="settings-grid">
-        <label htmlFor="metro-volume">Volume</label>
-        <div className="row">
-          <input
-            id="metro-volume"
-            type="range"
-            min={0}
-            max={100}
-            value={settings.volume}
-            onChange={(event) => onChange({ volume: Number(event.target.value) })}
-          />
+      <div className="metronome-grid">
+        <div className="field-row">
+          <label className="field-label" htmlFor="metro-volume">
+            Volume
+          </label>
+          <Slider id="metro-volume" value={settings.volume} min={0} max={100} onChange={(volume) => onChange({ volume })} />
           <span className="value">{settings.volume}</span>
         </div>
 
-        <label htmlFor="metro-sound">Sound</label>
-        <div className="row">
-          <select
-            id="metro-sound"
-            value={settings.sound}
-            onChange={(event) => onChange({ sound: event.target.value as ClickSound })}
-          >
+        <div className="field-row">
+          <label className="field-label" htmlFor="metro-sound">
+            Sound
+          </label>
+          <select id="metro-sound" value={settings.sound} onChange={(event) => onChange({ sound: event.target.value as ClickSound })}>
             {CLICK_SOUNDS.map((sound) => (
               <option key={sound.value} value={sound.value}>
                 {sound.label}
               </option>
             ))}
           </select>
-          <button className="ghost small" onClick={onPreview}>
+          <button className="button ghost small" onClick={onPreview}>
             Test
           </button>
         </div>
 
-        <label htmlFor="metro-offset">Offset</label>
-        <div className="row">
-          <button className="ghost small" onClick={() => nudge(-NUDGE_STEP_MS)} aria-label="Click earlier">
-            −
+        <div className="field-row">
+          <label className="field-label" htmlFor="metro-offset">
+            Offset
+          </label>
+          <button className="icon-button bordered small" onClick={() => nudge(-NUDGE_STEP_MS)} aria-label="Click earlier">
+            <MinusIcon size={14} />
           </button>
-          <input
+          <Slider
             id="metro-offset"
-            type="range"
+            value={settings.offsetMs}
             min={-NUDGE_LIMIT_MS}
             max={NUDGE_LIMIT_MS}
             step={NUDGE_STEP_MS}
-            value={settings.offsetMs}
-            onChange={(event) => onChange({ offsetMs: Number(event.target.value) })}
+            centered
+            onChange={(offsetMs) => onChange({ offsetMs })}
           />
-          <button className="ghost small" onClick={() => nudge(NUDGE_STEP_MS)} aria-label="Click later">
-            +
+          <button className="icon-button bordered small" onClick={() => nudge(NUDGE_STEP_MS)} aria-label="Click later">
+            <PlusIcon size={14} />
           </button>
           <span className="value wide">
             {settings.offsetMs > 0 ? '+' : ''}
@@ -87,24 +84,25 @@ export function MetronomePanel({ settings, onChange, onPreview, summary, metrono
           </span>
         </div>
 
-        <label htmlFor="metro-countin">Count-in</label>
-        <div className="row">
-          <select
-            id="metro-countin"
+        <div className="field-row">
+          <span className="field-label">Count-in</span>
+          <Segmented
+            label="Count-in"
             value={settings.countInBars}
-            onChange={(event) => onChange({ countInBars: Number(event.target.value) })}
-          >
-            <option value={0}>Off</option>
-            <option value={1}>1 bar</option>
-            <option value={2}>2 bars</option>
-          </select>
-          <span className="muted small">Plays before the song, even with the metronome off</span>
+            onChange={(countInBars) => onChange({ countInBars })}
+            options={[
+              { value: 0, label: 'Off' },
+              { value: 1, label: '1 bar' },
+              { value: 2, label: '2 bars' },
+            ]}
+          />
+          <span className="panel-note">Plays even with the metronome off</span>
         </div>
       </div>
 
-      <p className="muted small hint">
+      <p className="hint">
         If the clicks sound early or late, nudge the offset until they sit on the beat.{' '}
-        <a href={metronomeOnlyHref}>Practice with the metronome only →</a>
+        <a href={metronomeOnlyHref}>Practice with the metronome only</a>
       </p>
     </section>
   )

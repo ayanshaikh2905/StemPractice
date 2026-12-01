@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, getSong } from '../api/client'
 import type { Song } from '../api/types'
 import { useJob } from '../hooks/useJob'
+import { AlertIcon } from './icons'
 import { JobProgress } from './JobProgress'
 import { Player } from './Player'
 import { SongHeader } from './SongHeader'
@@ -45,25 +46,23 @@ export function SongView({ songId, onStatusChange }: Props) {
   }, [job?.status])
 
   if (error) {
-    return <p className="panel error">{error}</p>
+    return (
+      <p className="banner error">
+        <AlertIcon size={16} />
+        {error}
+      </p>
+    )
   }
   if (!song) {
-    return <p className="muted">Loading…</p>
+    return <div className="skeleton-header" aria-label="Loading" />
   }
 
   return (
     <article className="song-view">
-      <SongHeader
-        song={song}
-        onSongChange={(next) => {
-          setSong(next)
-          // The sidebar shows the Spotify title and cover too.
-          onStatusChange()
-        }}
-      />
+      <SongHeader song={song} />
       {song.status === 'ready' && <Player song={song} />}
       {song.status !== 'ready' && job && <JobProgress job={job} />}
-      {song.status !== 'ready' && !job && <p className="muted">No processing job found. Upload the file again.</p>}
+      {song.status !== 'ready' && !job && <p className="banner">No processing job found. Upload the file again.</p>}
     </article>
   )
 }

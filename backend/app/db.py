@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -39,10 +39,17 @@ def init_db(database_url: str) -> Engine:
     from app import models  # noqa: F401
 
     Base.metadata.create_all(engine)
+    _drop_removed_tables(engine)
 
     _engine = engine
     _session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     return engine
+
+
+def _drop_removed_tables(engine: Engine) -> None:
+    # Spotify linking was removed; older databases still have its table pointing at songs.
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS spotify_links"))
 
 
 def _sqlite_pragmas(dbapi_connection, _record) -> None:

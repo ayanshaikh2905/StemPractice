@@ -94,6 +94,15 @@ export class PracticeController {
     return Math.min(position, this.duration)
   }
 
+  // Song position coming out of the speakers right now. currentTime is what the engine is
+  // rendering, which is ahead of the speakers by the output latency. Visuals use this one.
+  get heardTime(): number {
+    const ctx = this.player.ctx
+    const delay = (ctx.outputLatency || 0) + (ctx.baseLatency || 0)
+    const position = this.timeline.positionAt(ctx.currentTime - delay)
+    return Math.min(Math.max(position, 0), this.duration)
+  }
+
   get speed(): number {
     return this.speedPercent
   }

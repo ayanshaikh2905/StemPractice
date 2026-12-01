@@ -3,6 +3,8 @@ import { barPositionAt, snapTime, type BeatAnalysis, type SnapMode } from '../au
 import { MIN_LOOP_SEC, type PracticeController } from '../audio/PracticeController'
 import { useControllerVersion } from '../hooks/useController'
 import { formatPrecise, formatTime } from '../utils/format'
+import { Segmented } from './controls'
+import { LoopIcon, PauseIcon, PlayIcon, SkipBackIcon } from './icons'
 import { Waveform } from './Waveform'
 
 interface Props {
@@ -59,25 +61,35 @@ export function Transport({ controller, analysis, snap, onSnapChange }: Props) {
     <section className="panel transport-panel">
       <div className="transport">
         <button
-          className="play-button"
+          className={`play-button${playing ? ' playing' : ''}`}
           onClick={() => void controller.toggle()}
           aria-label={playing ? 'Pause' : 'Play'}
           title="Play / pause (Space)"
         >
-          {playing ? '❚❚' : '▶'}
+          {playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
         </button>
-        <button className="ghost" onClick={() => controller.seek(loop && controller.loopEnabled ? loop.start : 0)} title="Back to start (or to A)">
-          ⏮
+        <button
+          className="icon-button"
+          onClick={() => controller.seek(loop && controller.loopEnabled ? loop.start : 0)}
+          title="Back to start (or to A)"
+          aria-label="Back to start"
+        >
+          <SkipBackIcon size={18} />
         </button>
-        <span className="time">
-          {formatTime(time)} <span className="muted">/ {formatTime(controller.duration)}</span>
-        </span>
+
+        <div className="clock" aria-label="Position">
+          <span className="clock-now">{formatTime(time)}</span>
+          <span className="clock-total">/ {formatTime(controller.duration)}</span>
+        </div>
+
         <div className="bar-readout" aria-live="off">
           {countingIn ? (
-            <span className="count-in-label">Count-in…</span>
+            <span className="count-in-label">Count-in</span>
           ) : position ? (
             <>
-              <span className="bar-number">Bar {position.bar}</span>
+              <span className="bar-number">
+                <span className="label">Bar</span> {position.bar}
+              </span>
               <span className="beat-dots">
                 {Array.from({ length: position.beatsPerBar }, (_, i) => (
                   <span key={i} className={`beat-dot${i + 1 === position.beat ? ' on' : ''}${i === 0 ? ' downbeat' : ''}`} />
@@ -86,60 +98,83 @@ export function Transport({ controller, analysis, snap, onSnapChange }: Props) {
             </>
           ) : null}
         </div>
-        <span className="speed-badge" title="Playback speed">
-          {controller.speed}%{controller.semitones !== 0 && ` · ${controller.semitones > 0 ? '+' : ''}${controller.semitones} st`}
-        </span>
+
+        <div className="transport-right">
+          <span className="readout-chip" title="Playback speed">
+            {controller.speed}%
+            {controller.semitones !== 0 && (
+              <span className="muted">
+                {' '}
+                {controller.semitones > 0 ? '+' : ''}
+                {controller.semitones} st
+              </span>
+            )}
+          </span>
+          <button
+            className={`toggle-button${controller.loopEnabled ? ' on' : ''}`}
+            onClick={() => controller.toggleLoop()}
+            disabled={!loop}
+            aria-pressed={controller.loopEnabled}
+            title="Loop on/off (L)"
+          >
+            <LoopIcon size={15} />
+            Loop
+          </button>
+        </div>
       </div>
 
       <Waveform controller={controller} analysis={analysis} snap={snap} />
 
       <div className="loop-row">
-        <button
-          className={`toggle-button${controller.loopEnabled ? ' on' : ''}`}
-          onClick={() => controller.toggleLoop()}
-          disabled={!loop}
-          aria-pressed={controller.loopEnabled}
-          title="Loop on/off (L)"
-        >
-          ⟳ Loop
-        </button>
         <span className="loop-points">
           {loop ? (
             <>
-              A {formatPrecise(loop.start)} – B {formatPrecise(loop.end)}
-              <span className="muted"> ({formatPrecise(loop.end - loop.start)})</span>
+              <span className="loop-tag">A</span> {formatPrecise(loop.start)}
+              <span className="loop-sep" />
+              <span className="loop-tag">B</span> {formatPrecise(loop.end)}
+              <span className="muted"> · {formatPrecise(loop.end - loop.start)}</span>
             </>
           ) : pendingA !== null ? (
-            <>A {formatPrecise(pendingA)} – set B…</>
+            <>
+              <span className="loop-tag">A</span> {formatPrecise(pendingA)} <span className="muted">· now set B</span>
+            </>
           ) : (
             <span className="muted">Drag across the waveform to loop a section</span>
           )}
         </span>
-        <button className="ghost small" onClick={setA} title="Set loop start at the playhead">
-          Set A
-        </button>
-        <button className="ghost small" onClick={setB} title="Set loop end at the playhead">
-          Set B
-        </button>
-        {(loop || pendingA !== null) && (
-          <button
-            className="ghost small"
-            onClick={() => {
-              controller.setLoop(null)
-              setPendingA(null)
-            }}
-          >
-            Clear
+        <div className="button-group">
+          <button className="button ghost small" onClick={setA} title="Set loop start at the playhead">
+            Set A
           </button>
-        )}
-        <label className="snap">
-          Snap
-          <select value={snap} onChange={(event) => onSnapChange(event.target.value as SnapMode)} disabled={!analysis}>
-            <option value="beat">Beat</option>
-            <option value="bar">Bar</option>
-            <option value="off">Off</option>
-          </select>
-        </label>
+          <button className="button ghost small" onClick={setB} title="Set loop end at the playhead">
+            Set B
+          </button>
+          {(loop || pendingA !== null) && (
+            <button
+              className="button ghost small"
+              onClick={() => {
+                controller.setLoop(null)
+                setPendingA(null)
+              }}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="snap">
+          <span className="label">Snap</span>
+          <Segmented
+            label="Snap loop points to"
+            value={snap}
+            onChange={onSnapChange}
+            disabled={!analysis}
+            options={[
+              { value: 'beat', label: 'Beat' },
+              { value: 'bar', label: 'Bar' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </div>
       </div>
     </section>
   )

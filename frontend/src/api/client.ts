@@ -1,4 +1,4 @@
-import type { Analysis, Health, Job, Song, SongSummary, SpotifyTrack, UploadResult } from './types'
+import type { Analysis, Job, Song, SongSummary, UploadResult } from './types'
 
 export class ApiError extends Error {
   code: string
@@ -66,33 +66,6 @@ export async function analyzeSong(songId: string): Promise<Job> {
   return response.json() as Promise<Job>
 }
 
-export function getHealth(): Promise<Health> {
-  return getJson('/api/health')
-}
-
-export function previewSpotify(url: string): Promise<SpotifyTrack> {
-  return getJson(`/api/spotify/track?url=${encodeURIComponent(url)}`)
-}
-
-export async function linkSpotify(songId: string, url: string): Promise<Song> {
-  const response = await fetch(`/api/songs/${songId}/spotify`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
-  })
-  if (!response.ok) {
-    throw await parseError(response)
-  }
-  return response.json() as Promise<Song>
-}
-
-export async function unlinkSpotify(songId: string): Promise<void> {
-  const response = await fetch(`/api/songs/${songId}/spotify`, { method: 'DELETE' })
-  if (!response.ok) {
-    throw await parseError(response)
-  }
-}
-
 export async function deleteSong(id: string): Promise<void> {
   const response = await fetch(`/api/songs/${id}`, { method: 'DELETE' })
   if (!response.ok) {
@@ -103,16 +76,12 @@ export async function deleteSong(id: string): Promise<void> {
 // XHR instead of fetch because fetch can't report upload progress.
 export function uploadSong(
   file: File,
-  spotifyUrl: string | null,
   onProgress: (fraction: number) => void,
 ): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const form = new FormData()
     form.append('file', file)
-    if (spotifyUrl) {
-      form.append('spotify_url', spotifyUrl)
-    }
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {

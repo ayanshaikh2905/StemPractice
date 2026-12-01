@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, deleteSong, listSongs } from './api/client'
 import type { SongSummary, UploadResult } from './api/types'
+import { AmbientBackground } from './components/AmbientBackground'
+import { LibraryIcon, LogoMark, MetronomeIcon } from './components/icons'
 import { MetronomeOnly } from './components/MetronomeOnly'
 import { SongList } from './components/SongList'
 import { SongView } from './components/SongView'
@@ -16,11 +18,34 @@ function isMetronomeRoute(): boolean {
   return window.location.hash.startsWith('#/metronome')
 }
 
+const MOTION_KEY = 'stempractice.motion'
+
+// The animated background can be switched off (it is also still under reduced-motion).
+function useMotionSetting(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return window.localStorage.getItem(MOTION_KEY) !== 'off'
+    } catch {
+      return true
+    }
+  })
+  const update = (next: boolean) => {
+    setOn(next)
+    try {
+      window.localStorage.setItem(MOTION_KEY, next ? 'on' : 'off')
+    } catch {
+      // Storage blocked: the choice lasts until the page is reloaded.
+    }
+  }
+  return [on, update]
+}
+
 export function App() {
   const [songs, setSongs] = useState<SongSummary[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(readHash())
   const [listError, setListError] = useState<string | null>(null)
   const [metronomeView, setMetronomeView] = useState(isMetronomeRoute())
+  const [motion, setMotion] = useMotionSetting()
 
   const refresh = useCallback(async () => {
     try {
@@ -63,38 +88,85 @@ export function App() {
     }
   }
 
+  const libraryActive = !metronomeView
+
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <h1 className="logo">
-          Stem<span>Practice</span>
-        </h1>
-        <UploadPanel onUploaded={onUploaded} />
-        <a className={`nav-link${metronomeView ? ' active' : ''}`} href="#/metronome">
-          Metronome only
-        </a>
-        <h2 className="section-title">Library</h2>
-        {listError ? (
-          <p className="error">{listError}</p>
-        ) : (
-          <SongList songs={songs} selectedId={selectedId} onSelect={select} onDelete={onDelete} />
-        )}
-      </aside>
-      <main className="main">
-        {metronomeView ? (
-          <MetronomeOnly key={window.location.hash} />
-        ) : selectedId ? (
-          <SongView key={selectedId} songId={selectedId} onStatusChange={refresh} />
-        ) : (
-          <div className="welcome">
-            <h2>Play along with any song</h2>
-            <p className="muted">
-              Upload a track and StemPractice splits it into vocals, drums, bass, guitar, piano and everything else.
-              Mute your instrument to play along, or solo it to learn the part.
-            </p>
+    <>
+      <AmbientBackground enabled={motion} />
+      <div className="app">
+        <aside className="sidebar">
+          <a className="brand" href="#" onClick={() => select(null)}>
+            <LogoMark />
+            <span>StemPractice</span>
+          </a>
+          <UploadPanel onUploaded={onUploaded} />
+
+          <nav className="nav" aria-label="Main">
+            <a className={`nav-link${libraryActive && !selectedId ? ' active' : ''}`} href="#" onClick={() => select(null)}>
+              <LibraryIcon size={16} />
+              Library
+              <span className="nav-count">{songs.length}</span>
+            </a>
+            <a className={`nav-link${metronomeView ? ' active' : ''}`} href="#/metronome">
+              <MetronomeIcon size={16} />
+              Metronome
+            </a>
+          </nav>
+
+          <div className="sidebar-section">
+            <h2 className="section-title">Songs</h2>
+            {listError ? (
+              <p className="form-error">{listError}</p>
+            ) : (
+              <SongList songs={songs} selectedId={selectedId} onSelect={select} onDelete={onDelete} />
+            )}
           </div>
-        )}
-      </main>
-    </div>
+
+          <footer className="sidebar-footer">
+            <label className="switch small">
+              <input type="checkbox" checked={motion} onChange={(event) => setMotion(event.target.checked)} />
+              <span className="switch-track" aria-hidden="true" />
+              <span className="switch-label">Animated background</span>
+            </label>
+          </footer>
+        </aside>
+
+        <main className="main">
+          {metronomeView ? (
+            <MetronomeOnly key={window.location.hash} />
+          ) : selectedId ? (
+            <SongView key={selectedId} songId={selectedId} onStatusChange={refresh} />
+          ) : (
+            <section className="welcome">
+              <p className="eyebrow">Practice studio</p>
+              <h1 className="welcome-title">
+                Learn any part.
+                <br />
+                <span className="dim">Of any song.</span>
+              </h1>
+              <p className="welcome-copy">
+                Add a track and it is split into vocals, drums, bass, guitar, piano and everything else. Mute your
+                instrument to play along, solo it to learn the part, and slow it down without changing the pitch.
+              </p>
+              <UploadPanel onUploaded={onUploaded} variant="hero" />
+              <ul className="features">
+                <li>
+                  <strong>Six stems</strong>
+                  <span>Separated on your GPU, cached for next time.</span>
+                </li>
+                <li>
+                  <strong>Any speed</strong>
+                  <span>25 to 150 percent, pitch untouched.</span>
+                </li>
+                <li>
+                  <strong>On the beat</strong>
+                  <span>Metronome, count-in and loops locked to the song.</span>
+                </li>
+              </ul>
+            </section>
+          )}
+        </main>
+      </div>
+    </>
   )
 }

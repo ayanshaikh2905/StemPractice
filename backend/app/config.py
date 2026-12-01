@@ -60,8 +60,6 @@ class Settings(BaseSettings):
 
     # Used in later phases
     hf_token: str = ""
-    spotify_client_id: str = ""
-    spotify_client_secret: str = ""
 
     @property
     def resolved_database_url(self) -> str:

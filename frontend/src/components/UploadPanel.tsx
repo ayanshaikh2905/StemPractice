@@ -1,42 +1,32 @@
 import { useRef, useState } from 'react'
 import { ApiError, uploadSong } from '../api/client'
-import type { SpotifyTrack, UploadResult } from '../api/types'
-import { useHealth } from '../hooks/useHealth'
+import type { UploadResult } from '../api/types'
 import { formatPercent } from '../utils/format'
-import { SpotifyLinkInput } from './SpotifyLinkInput'
+import { UploadIcon } from './icons'
 
 const ACCEPT = '.mp3,.wav,.flac,.m4a'
 
 interface Props {
   onUploaded: (result: UploadResult) => void
+  // "hero" is the large drop target on the welcome screen.
+  variant?: 'compact' | 'hero'
 }
 
-export function UploadPanel({ onUploaded }: Props) {
+export function UploadPanel({ onUploaded, variant = 'compact' }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const health = useHealth()
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [warnings, setWarnings] = useState<string[]>([])
   const [dragOver, setDragOver] = useState(false)
-  const [spotifyLink, setSpotifyLink] = useState('')
-  const [spotifyTrack, setSpotifyTrack] = useState<SpotifyTrack | null>(null)
 
   const start = async (file: File) => {
     setError(null)
-    setWarnings([])
     setUploading(true)
     setProgress(0)
     try {
-      // Only send a link that resolved to a track; the audio itself always comes from the file.
-      const link = spotifyTrack ? spotifyLink.trim() : null
-      const result = await uploadSong(file, link, setProgress)
-      setWarnings(result.warnings ?? [])
-      setSpotifyLink('')
-      onUploaded(result)
+      onUploaded(await uploadSong(file, setProgress))
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Upload failed.'
-      setError(message)
+      setError(err instanceof ApiError ? err.message : 'Upload failed.')
     } finally {
       setUploading(false)
       if (inputRef.current) {
@@ -55,12 +45,7 @@ export function UploadPanel({ onUploaded }: Props) {
   }
 
   return (
-    <section className="panel upload">
-      {health?.spotify_configured ? (
-        <SpotifyLinkInput value={spotifyLink} onChange={setSpotifyLink} onTrack={setSpotifyTrack} disabled={uploading} />
-      ) : health ? (
-        <p className="muted small">Tip: add Spotify keys to .env to show album art and track info.</p>
-      ) : null}
+    <section className={`upload ${variant}`}>
       <div
         className={`dropzone${dragOver ? ' over' : ''}${uploading ? ' busy' : ''}`}
         onDragOver={(event) => {
@@ -72,23 +57,30 @@ export function UploadPanel({ onUploaded }: Props) {
         onClick={() => !uploading && inputRef.current?.click()}
         role="button"
         tabIndex={0}
+        aria-label="Add a song: choose an audio file"
         onKeyDown={(event) => {
-          if (event.key === 'Enter') {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
             inputRef.current?.click()
           }
         }}
       >
         {uploading ? (
           <>
-            <strong>Uploading… {formatPercent(progress)}</strong>
+            <span className="dropzone-title">Uploading · {formatPercent(progress)}</span>
             <div className="bar">
               <div className="bar-fill" style={{ width: formatPercent(progress) }} />
             </div>
           </>
         ) : (
           <>
-            <strong>{spotifyTrack ? `Add the audio file for "${spotifyTrack.title}"` : 'Add a song'}</strong>
-            <span className="muted">Drop a file or click · MP3, WAV, FLAC, M4A · up to 10 min</span>
+            <span className="dropzone-icon">
+              <UploadIcon size={variant === 'hero' ? 22 : 16} />
+            </span>
+            <span className="dropzone-text">
+              <span className="dropzone-title">{variant === 'hero' ? 'Drop an audio file here' : 'Add a song'}</span>
+              <span className="dropzone-hint">MP3, WAV, FLAC or M4A · up to 10 minutes</span>
+            </span>
           </>
         )}
       </div>
@@ -104,12 +96,7 @@ export function UploadPanel({ onUploaded }: Props) {
           }
         }}
       />
-      {error && <p className="error">{error}</p>}
-      {warnings.map((warning) => (
-        <p key={warning} className="warning small">
-          {warning}
-        </p>
-      ))}
+      {error && <p className="form-error">{error}</p>}
     </section>
   )
 }

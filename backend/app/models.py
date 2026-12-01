@@ -70,9 +70,6 @@ class Song(Base):
     analysis: Mapped["Analysis | None"] = relationship(
         back_populates="song", cascade="all, delete-orphan", uselist=False
     )
-    spotify: Mapped["SpotifyLink | None"] = relationship(
-        back_populates="song", cascade="all, delete-orphan", uselist=False
-    )
 
 
 class Stem(Base):
@@ -106,25 +103,6 @@ class Analysis(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     song: Mapped[Song] = relationship(back_populates="analysis")
-
-
-class SpotifyLink(Base):
-    """Spotify metadata shown with the uploaded audio. Metadata only: no Spotify audio is used."""
-
-    __tablename__ = "spotify_links"
-
-    song_id: Mapped[str] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True)
-    spotify_id: Mapped[str] = mapped_column(String(32), index=True)
-    title: Mapped[str] = mapped_column(String(512))
-    artists: Mapped[str] = mapped_column(String(512))
-    album: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
-    duration_ms: Mapped[int] = mapped_column(Integer)
-    release_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    url: Mapped[str] = mapped_column(String(512))
-    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-
-    song: Mapped[Song] = relationship(back_populates="spotify")
 
 
 class Job(Base):

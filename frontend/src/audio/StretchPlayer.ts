@@ -2,12 +2,14 @@
 //
 //   stems (6 x stereo) ──► SignalsmithStretch (12 channels, processed together)
 //                              ──► splitter ──► per-stem merger ──► GainNode ──► master
+//                                                                      └► analyser (meters, visuals)
 //
 // Stretching happens before the mixer, so moving a fader is instant (no stretch latency)
 // and every stem is time-stretched with exactly the same timing.
 
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch'
 import { addToMix, computePeaks, type Peaks } from './peaks'
+import { levelFromRms, rms } from './visuals'
 import { stemsToChannels, stretchNodeOptions } from './stretchSetup'
 import type { Segment } from './timeline'
 
@@ -23,6 +25,8 @@ const SAMPLE_RATE = 44100
 const PROGRESS_INTERVAL_SEC = 0.25
 // Gain ramp time constant: fast enough to feel instant, slow enough to avoid clicks.
 const GAIN_SMOOTHING_SEC = 0.015
+// About 23 ms of audio per level reading: short enough to show every drum hit.
+const METER_WINDOW = 1024
 
 export class StretchPlayer {
   readonly ctx: AudioContext
@@ -35,6 +39,9 @@ export class StretchPlayer {
 
   private master: GainNode
   private gains: Map<string, GainNode>
+  // One per stem (after its fader), then one for the master.
+  private meters: AnalyserNode[] = []
+  private meterBuffer = new Float32Array(METER_WINDOW)
   private lastProgressAt = performance.now()
 
   private constructor(ctx: AudioContext, node: StretchNode, names: string[], duration: number, peaks: Peaks, latency: number) {
@@ -58,7 +65,9 @@ export class StretchPlayer {
       merger.connect(gain)
       gain.connect(this.master)
       this.gains.set(name, gain)
+      this.meters.push(this.tap(gain))
     })
+    this.meters.push(this.tap(this.master))
 
     // Only the worklet's audio callback sends these regularly, so they double as a heartbeat.
     void node.setUpdateInterval(PROGRESS_INTERVAL_SEC, () => {
@@ -118,6 +127,23 @@ export class StretchPlayer {
       loopStart: seg.loopStart,
       loopEnd: seg.loopEnd,
     })
+  }
+
+  // Post-fader loudness (0..1, dB scale) of each stem in stemNames order, then the master.
+  // `out` needs stemNames.length + 1 slots.
+  readLevels(out: Float32Array): void {
+    for (let i = 0; i < this.meters.length; i++) {
+      this.meters[i].getFloatTimeDomainData(this.meterBuffer)
+      out[i] = levelFromRms(rms(this.meterBuffer))
+    }
+  }
+
+  // Analysers need no output connection; the browser keeps them running on its own.
+  private tap(source: AudioNode): AnalyserNode {
+    const analyser = this.ctx.createAnalyser()
+    analyser.fftSize = METER_WINDOW
+    source.connect(analyser)
+    return analyser
   }
 
   // Milliseconds since the worklet last reported playing audio.

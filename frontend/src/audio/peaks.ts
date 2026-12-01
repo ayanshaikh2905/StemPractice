@@ -55,3 +55,19 @@ export function peakRange(peaks: Peaks, from: number, to: number): [number, numb
   }
   return [min, max]
 }
+
+// Average loudness over a time range (the mean of each bucket's peak). Unlike peakRange this
+// still shows verses, choruses and breaks on loudly mastered songs that peak near 0 dB throughout.
+export function peakMean(peaks: Peaks, from: number, to: number): number {
+  const count = peaks.data.length / 2
+  const start = Math.max(0, Math.floor(from * peaks.perSecond))
+  const end = Math.min(count, Math.max(start + 1, Math.ceil(to * peaks.perSecond)))
+  if (end <= start) {
+    return 0
+  }
+  let sum = 0
+  for (let b = start; b < end; b++) {
+    sum += Math.max(-peaks.data[b * 2], peaks.data[b * 2 + 1])
+  }
+  return sum / (end - start)
+}

@@ -34,13 +34,13 @@ export function AnalysisStatus({ songId, onAnalyzed }: Props) {
   const failed = job?.status === 'failed'
 
   return (
-    <section className="panel analysis-status">
+    <section className="banner analysis-status">
       {running ? (
         <p>
-          Finding the beat… {formatPercent(job.progress)} <span className="muted small">{job.message}</span>
+          Finding the beat · {formatPercent(job.progress)} <span className="muted">{job.message}</span>
         </p>
       ) : (
-        <div className="row">
+        <>
           <p>
             {failed ? (
               <span className="error">{job.error_message}</span>
@@ -48,10 +48,10 @@ export function AnalysisStatus({ songId, onAnalyzed }: Props) {
               'This song has no beat analysis yet, so the metronome and count-in can’t follow it.'
             )}
           </p>
-          <button className="ghost" onClick={() => void start()}>
+          <button className="button ghost small" onClick={() => void start()}>
             {failed ? 'Try again' : 'Analyze beats'}
           </button>
-        </div>
+        </>
       )}
       {error && <p className="error">{error}</p>}
     </section>

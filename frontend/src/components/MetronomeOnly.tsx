@@ -4,6 +4,8 @@ import { CLICK_SOUNDS, Metronome, type ClickSound } from '../audio/Metronome'
 import { sliderToGain } from '../audio/mixer'
 import { Timeline } from '../audio/timeline'
 import { useMetronomeSettings } from '../hooks/useMetronomeSettings'
+import { Kbd, Slider } from './controls'
+import { MinusIcon, PlayIcon, PlusIcon, StopIcon } from './icons'
 
 const MIN_BPM = 30
 const MAX_BPM = 300
@@ -147,15 +149,18 @@ export function MetronomeOnly() {
 
   return (
     <article className="song-view metronome-only">
-      <header className="song-header">
-        <h2>Metronome</h2>
-        <p className="muted">Practice without the song. Space starts and stops.</p>
+      <header className="page-header">
+        <p className="eyebrow">Tool</p>
+        <h2 className="song-title-large">Metronome</h2>
+        <p className="song-subtitle">
+          Practice without the song. <Kbd>Space</Kbd> starts and stops.
+        </p>
       </header>
 
       <section className="panel tempo-panel">
         <div className="tempo-display">
-          <button className="ghost" onClick={() => changeTempo(clampBpm(bpm - 1))} aria-label="Slower">
-            −
+          <button className="icon-button bordered large" onClick={() => changeTempo(clampBpm(bpm - 1))} aria-label="Slower">
+            <MinusIcon size={20} />
           </button>
           <div className="tempo-value">
             <input
@@ -166,20 +171,13 @@ export function MetronomeOnly() {
               onChange={(event) => changeTempo(clampBpm(Number(event.target.value) || MIN_BPM))}
               aria-label="Beats per minute"
             />
-            <span className="muted">BPM</span>
+            <span className="big-unit">BPM</span>
           </div>
-          <button className="ghost" onClick={() => changeTempo(clampBpm(bpm + 1))} aria-label="Faster">
-            +
+          <button className="icon-button bordered large" onClick={() => changeTempo(clampBpm(bpm + 1))} aria-label="Faster">
+            <PlusIcon size={20} />
           </button>
         </div>
-        <input
-          type="range"
-          min={MIN_BPM}
-          max={MAX_BPM}
-          value={bpm}
-          onChange={(event) => changeTempo(Number(event.target.value))}
-          aria-label="Tempo"
-        />
+        <Slider label="Tempo" value={bpm} min={MIN_BPM} max={MAX_BPM} onChange={(value) => changeTempo(value)} />
 
         <div className="beat-lights">
           {Array.from({ length: beatsPerBar }, (_, i) => (
@@ -187,47 +185,55 @@ export function MetronomeOnly() {
           ))}
         </div>
 
-        <div className="row center">
-          <button className="play-button" onClick={() => (running ? end() : void begin())} aria-label={running ? 'Stop' : 'Start'}>
-            {running ? '■' : '▶'}
+        <div className="tempo-actions">
+          <button
+            className={`play-button${running ? ' playing' : ''}`}
+            onClick={() => (running ? end() : void begin())}
+            aria-label={running ? 'Stop' : 'Start'}
+          >
+            {running ? <StopIcon size={20} /> : <PlayIcon size={22} />}
           </button>
-          <button className="ghost" onClick={tap}>
+          <button className="button ghost" onClick={tap}>
             Tap tempo
           </button>
         </div>
 
-        <div className="settings-grid">
-          <label htmlFor="only-beats">Beats per bar</label>
-          <select
-            id="only-beats"
-            value={beatsPerBar}
-            onChange={(event) => changeTempo(bpm, Number(event.target.value))}
-          >
-            {[2, 3, 4, 5, 6, 7, 8, 9, 12].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+        <div className="divider" />
 
-          <label htmlFor="only-sound">Sound</label>
-          <select id="only-sound" value={settings.sound} onChange={(event) => update({ sound: event.target.value as ClickSound })}>
-            {CLICK_SOUNDS.map((sound) => (
-              <option key={sound.value} value={sound.value}>
-                {sound.label}
-              </option>
-            ))}
-          </select>
+        <div className="metronome-grid">
+          <div className="field-row">
+            <label className="field-label" htmlFor="only-beats">
+              Beats per bar
+            </label>
+            <select id="only-beats" value={beatsPerBar} onChange={(event) => changeTempo(bpm, Number(event.target.value))}>
+              {[2, 3, 4, 5, 6, 7, 8, 9, 12].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <label htmlFor="only-volume">Volume</label>
-          <input
-            id="only-volume"
-            type="range"
-            min={0}
-            max={100}
-            value={settings.volume}
-            onChange={(event) => update({ volume: Number(event.target.value) })}
-          />
+          <div className="field-row">
+            <label className="field-label" htmlFor="only-sound">
+              Sound
+            </label>
+            <select id="only-sound" value={settings.sound} onChange={(event) => update({ sound: event.target.value as ClickSound })}>
+              {CLICK_SOUNDS.map((sound) => (
+                <option key={sound.value} value={sound.value}>
+                  {sound.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-row">
+            <label className="field-label" htmlFor="only-volume">
+              Volume
+            </label>
+            <Slider id="only-volume" value={settings.volume} min={0} max={100} onChange={(volume) => update({ volume })} />
+            <span className="value">{settings.volume}</span>
+          </div>
         </div>
       </section>
     </article>

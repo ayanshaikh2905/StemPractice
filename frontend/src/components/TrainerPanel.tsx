@@ -26,10 +26,10 @@ interface FieldProps {
 function Field({ label, value, min, max, suffix, onChange }: FieldProps) {
   return (
     <label className="trainer-field">
-      <span className="muted small">{label}</span>
-      <span className="row nowrap">
+      <span className="field-label">{label}</span>
+      <span className="number-input">
         <input type="number" min={min} max={max} value={value} onChange={(event) => onChange(Number(event.target.value))} />
-        <span className="muted small">{suffix}</span>
+        <span className="suffix">{suffix}</span>
       </span>
     </label>
   )
@@ -56,15 +56,16 @@ export function TrainerPanel({ controller }: { controller: PracticeController })
 
   return (
     <section className="panel trainer-panel">
-      <header className="mixer-header">
-        <h3>Speed trainer</h3>
+      <header className="panel-header">
+        <h3 className="panel-title">Speed trainer</h3>
+        <span className="panel-note">Speeds up as you loop</span>
         {running ? (
-          <button className="ghost small" onClick={() => controller.stopTrainer()}>
+          <button className="button ghost small" onClick={() => controller.stopTrainer()}>
             Stop
           </button>
         ) : (
           <button
-            className="primary small"
+            className="button primary small"
             onClick={() => {
               controller.startTrainer(config)
               void controller.play()
@@ -85,13 +86,12 @@ export function TrainerPanel({ controller }: { controller: PracticeController })
 
       {running && status ? (
         <div className="trainer-status">
-          <strong>{status.speed}%</strong>
+          <span className="big-number small-big">{status.speed}%</span>
           {status.finished ? (
-            <span> · Target reached. Keep looping, or stop the trainer.</span>
+            <span className="muted">Target reached. Keep looping, or stop the trainer.</span>
           ) : (
-            <span>
-              {' '}
-              · loop {status.loopInStep + 1} of {status.everyLoops} · next {status.nextSpeed}%
+            <span className="muted">
+              Loop {status.loopInStep + 1} of {status.everyLoops} · next {status.nextSpeed}%
             </span>
           )}
           <div className="bar">
@@ -102,9 +102,9 @@ export function TrainerPanel({ controller }: { controller: PracticeController })
           </div>
         </div>
       ) : !hasLoop ? (
-        <p className="muted small hint">Select a loop on the waveform first (drag across it).</p>
+        <p className="hint">Select a loop on the waveform first by dragging across it.</p>
       ) : error ? (
-        <p className="error small">{error}</p>
+        <p className="hint error">{error}</p>
       ) : null}
     </section>
   )

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import Analysis, Job, JobStatus, JobStep, Song, SongStatus, SpotifyLink, Stem
+from app.models import Analysis, Job, JobStatus, JobStep, Song, SongStatus, Stem
 
 
 class JobOut(BaseModel):
@@ -47,32 +47,14 @@ class AnalysisOut(AnalysisSummary):
     created_at: datetime
 
 
-class SpotifyOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    spotify_id: str
-    title: str
-    artists: str
-    album: str | None
-    image_url: str | None
-    duration_ms: int
-    release_year: int | None
-    url: str
-
-
-class SpotifyLinkIn(BaseModel):
-    url: str
-
-
 class SongSummary(BaseModel):
     id: str
-    # From the file's tags (or its name). The UI prefers `spotify` when present.
+    # From the file's tags, or the file name when it has none.
     title: str
     artist: str | None
     duration_sec: float | None
     status: SongStatus
     created_at: datetime
-    spotify: SpotifyOut | None = None
 
 
 class SongOut(SongSummary):
@@ -87,16 +69,10 @@ class UploadOut(BaseModel):
     job: JobOut | None
     # True when this exact file was processed before and nothing new was queued.
     cached: bool
-    # Non-fatal problems, e.g. the Spotify link could not be looked up.
-    warnings: list[str] = []
 
 
 def stem_url(stem: Stem) -> str:
     return f"/api/songs/{stem.song_id}/stems/{stem.separator}/{stem.name}"
-
-
-def spotify_out(link: SpotifyLink | None) -> SpotifyOut | None:
-    return SpotifyOut.model_validate(link) if link else None
 
 
 def song_summary(song: Song) -> SongSummary:
@@ -107,7 +83,6 @@ def song_summary(song: Song) -> SongSummary:
         duration_sec=song.duration_sec,
         status=song.status,
         created_at=song.created_at,
-        spotify=spotify_out(song.spotify),
     )
 
 
@@ -128,7 +103,6 @@ def song_out(song: Song) -> SongOut:
         stems=stems,
         latest_job=JobOut.model_validate(latest) if latest else None,
         analysis=AnalysisSummary.model_validate(song.analysis) if song.analysis else None,
-        spotify=spotify_out(song.spotify),
     )
 
 

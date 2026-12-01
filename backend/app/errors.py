@@ -64,26 +64,6 @@ class BeatTrackingError(AppError):
     http_status = 500
 
 
-class InvalidSpotifyLinkError(AppError):
-    code = "invalid_spotify_link"
-    http_status = 422
-
-
-class SpotifyNotConfiguredError(AppError):
-    code = "spotify_not_configured"
-    http_status = 503
-
-
-class SpotifyTrackNotFoundError(AppError):
-    code = "spotify_track_not_found"
-    http_status = 404
-
-
-class SpotifyUnavailableError(AppError):
-    code = "spotify_unavailable"
-    http_status = 502
-
-
 class UnsupportedTargetError(AppError):
     code = "unsupported_target"
     http_status = 422

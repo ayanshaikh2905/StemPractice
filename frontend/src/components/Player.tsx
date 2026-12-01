@@ -3,18 +3,19 @@ import { getAnalysis } from '../api/client'
 import type { Analysis, Song } from '../api/types'
 import type { SnapMode } from '../audio/beats'
 import { effectiveGains, initialMixer, sliderToGain, type MixerState } from '../audio/mixer'
+import { clearVisualSource, setVisualSource } from '../audio/visualSource'
 import { useControllerVersion } from '../hooks/useController'
 import { useMetronomeSettings } from '../hooks/useMetronomeSettings'
 import { useStemPlayer } from '../hooks/useStemPlayer'
 import { formatPercent } from '../utils/format'
 import { AnalysisStatus } from './AnalysisStatus'
+import { Kbd } from './controls'
+import { AlertIcon } from './icons'
 import { MetronomePanel } from './MetronomePanel'
-import { Mixer } from './Mixer'
+import { DEFAULT_MASTER, Mixer } from './Mixer'
 import { SpeedPanel } from './SpeedPanel'
 import { TrainerPanel } from './TrainerPanel'
 import { Transport } from './Transport'
-
-const DEFAULT_MASTER = 90
 
 // Text fields own the keyboard; sliders keep their arrow keys but not Space or L.
 function keyTarget(target: EventTarget | null): 'text' | 'slider' | 'other' {
@@ -62,6 +63,15 @@ export function Player({ song }: { song: Song }) {
 
   useEffect(() => {
     controller?.setAnalysis(analysis)
+  }, [controller, analysis])
+
+  // Hand the song to the animated background.
+  useEffect(() => {
+    if (!controller) {
+      return
+    }
+    setVisualSource({ controller, analysis })
+    return () => clearVisualSource(controller)
   }, [controller, analysis])
 
   useEffect(() => {
@@ -132,16 +142,22 @@ export function Player({ song }: { song: Song }) {
   }, [controller])
 
   if (error) {
-    return <p className="panel error">{error}</p>
+    return (
+      <p className="banner error">
+        <AlertIcon size={16} />
+        {error}
+      </p>
+    )
   }
 
   if (!controller) {
     return (
       <div className="panel loading">
-        <p>
-          {label}… {formatPercent(progress)}
-        </p>
-        <div className="bar large">
+        <div className="loading-row">
+          <span>{label}</span>
+          <span className="muted">{formatPercent(progress)}</span>
+        </div>
+        <div className="bar">
           <div className="bar-fill" style={{ width: formatPercent(progress) }} />
         </div>
       </div>
@@ -154,29 +170,45 @@ export function Player({ song }: { song: Song }) {
 
   return (
     <div className="player">
-      {controller.engineError && <p className="panel error">{controller.engineError}</p>}
+      {controller.engineError && (
+        <p className="banner error">
+          <AlertIcon size={16} />
+          {controller.engineError}
+        </p>
+      )}
       <Transport controller={controller} analysis={analysis} snap={snap} onSnapChange={setSnap} />
       {analysisState === 'missing' && <AnalysisStatus songId={song.id} onAnalyzed={() => void loadAnalysis()} />}
-      <div className="panel-grid">
+      <div className="workspace">
+        <Mixer
+          controller={controller}
+          names={names}
+          mixer={mixer}
+          onChange={setMixer}
+          onReset={() => setMixer(initialMixer(names))}
+          masterVolume={master}
+          onMasterVolume={setMaster}
+        />
         <SpeedPanel controller={controller} bpm={analysis?.bpm ?? null} />
+        <MetronomePanel
+          settings={metro}
+          onChange={updateMetro}
+          onPreview={() => controller.metronome.preview()}
+          summary={summary}
+          metronomeOnlyHref={`#/metronome?bpm=${bpmForTool}&beats=${beatsForTool}`}
+        />
         <TrainerPanel controller={controller} />
       </div>
-      <Mixer
-        names={names}
-        mixer={mixer}
-        onChange={setMixer}
-        onReset={() => setMixer(initialMixer(names))}
-        masterVolume={master}
-        onMasterVolume={setMaster}
-      />
-      <MetronomePanel
-        settings={metro}
-        onChange={updateMetro}
-        onPreview={() => controller.metronome.preview()}
-        summary={summary}
-        metronomeOnlyHref={`#/metronome?bpm=${bpmForTool}&beats=${beatsForTool}`}
-      />
-      <p className="muted small hint">Space: play / pause · L: loop on/off · ↑ ↓: speed</p>
+      <p className="shortcuts">
+        <span>
+          <Kbd>Space</Kbd> Play / pause
+        </span>
+        <span>
+          <Kbd>L</Kbd> Loop on / off
+        </span>
+        <span>
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> Speed
+        </span>
+      </p>
     </div>
   )
 }

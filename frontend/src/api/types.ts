@@ -23,34 +23,14 @@ export interface Stem {
   url: string
 }
 
-// Spotify metadata shown with the uploaded audio (no Spotify audio is ever used).
-export interface SpotifyTrack {
-  spotify_id: string
-  title: string
-  artists: string
-  album: string | null
-  image_url: string | null
-  duration_ms: number
-  release_year: number | null
-  url: string
-}
-
 export interface SongSummary {
   id: string
-  // From the file's tags or name; prefer `spotify` for display when present.
+  // From the file's tags, or the file name when it has none.
   title: string
   artist: string | null
   duration_sec: number | null
   status: SongStatus
   created_at: string
-  spotify: SpotifyTrack | null
-}
-
-export interface Health {
-  status: string
-  ffmpeg: boolean
-  job_backend: string
-  spotify_configured: boolean
 }
 
 export interface AnalysisSummary {
@@ -77,5 +57,4 @@ export interface UploadResult {
   song: Song
   job: Job | null
   cached: boolean
-  warnings: string[]
 }
